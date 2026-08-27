@@ -25,6 +25,15 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         quality: "medium",
       };
 
+    // GPT Image 2 — takes resolution rather than quality. aspect_ratio must be an
+    // explicit ratio: with "auto" Kie rejects anything above 1K at task creation.
+    case "gpt-image-2-text-to-image":
+    case "gpt-image-2-image-to-image":
+      return {
+        aspect_ratio: "3:2",
+        resolution: "1K",
+      };
+
     // Z-Image model
     case "z-image":
       return {
@@ -239,6 +248,7 @@ export function getKieImageInputKey(modelId: string): string {
   if (modelId === "nano-banana-pro") return "image_input";
   if (modelId === "seedream/4.5-edit") return "image_urls";
   if (modelId === "gpt-image/1.5-image-to-image") return "input_urls";
+  if (modelId === "gpt-image-2-image-to-image") return "input_urls";
   // Flux-2 I2I models use input_urls
   if (modelId === "flux-2/pro-image-to-image" || modelId === "flux-2/flex-image-to-image") return "input_urls";
   // Wan 2.7 Image uses input_urls
@@ -430,9 +440,13 @@ export async function submitKieTask(
     Object.assign(inputParams, input.parameters);
   }
 
-  // GPT Image 1.5 does NOT support 'size' parameter
-  if (modelId.startsWith("gpt-image/1.5")) {
+  // GPT Image 1.5 and 2 do NOT support a 'size' parameter — 2 uses resolution instead
+  if (modelId.startsWith("gpt-image/1.5") || modelId.startsWith("gpt-image-2")) {
     delete inputParams.size;
+  }
+  // GPT Image 2 has no 'quality' parameter; drop it if a node carried it over
+  if (modelId.startsWith("gpt-image-2")) {
+    delete inputParams.quality;
   }
 
   // Handle dynamic inputs FIRST (from schema-mapped connections) - these take priority

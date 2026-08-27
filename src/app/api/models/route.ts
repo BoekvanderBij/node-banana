@@ -111,6 +111,28 @@ const KIE_MODELS: ProviderModel[] = [
     pricing: { type: "per-run", amount: 0.06, currency: "USD" },
     pageUrl: "https://kie.ai/gpt-image-1",
   },
+  // GPT Image 2 — Kie does not publish a per-run price for these, so the amount
+  // below mirrors GPT Image 1.5 and is an approximation for cost tracking only.
+  {
+    id: "gpt-image-2-text-to-image",
+    name: "GPT Image 2",
+    description: "OpenAI GPT Image 2 text-to-image via Kie.ai. Best-in-class text rendering and photorealism. Up to 4K.",
+    provider: "kie",
+    capabilities: ["text-to-image"],
+    coverImage: undefined,
+    pricing: { type: "per-run", amount: 0.06, currency: "USD" },
+    pageUrl: "https://docs.kie.ai/market/gpt/gpt-image-2-text-to-image",
+  },
+  {
+    id: "gpt-image-2-image-to-image",
+    name: "GPT Image 2 Edit",
+    description: "OpenAI GPT Image 2 image-to-image via Kie.ai. Precise editing, up to 16 reference images.",
+    provider: "kie",
+    capabilities: ["image-to-image"],
+    coverImage: undefined,
+    pricing: { type: "per-run", amount: 0.06, currency: "USD" },
+    pageUrl: "https://docs.kie.ai/market/gpt/gpt-image-2-image-to-image",
+  },
   {
     id: "flux-2/pro-text-to-image",
     name: "FLUX.2 Pro",
