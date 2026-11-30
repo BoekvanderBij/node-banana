@@ -787,6 +787,229 @@ function getKieSchema(modelId: string): ExtractedSchema {
         { name: "input_urls", type: "image", required: true, label: "Image", isArray: true },
       ],
     },
+    "gpt-image-2-6/flare-text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: gptImage2AspectRatios, default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
+        { name: "quality", type: "string", description: "Quality. Low and medium use several times more tokens than on 2.5; high and above cost the same.", enum: ["low", "medium", "high", "xhigh", "max", "auto"], default: "medium" },
+        { name: "complexity", type: "string", description: "Planning complexity", enum: ["low", "medium", "high"], default: "high" },
+        { name: "background", type: "string", description: "Background. Transparent needs png or webp.", enum: ["auto", "opaque", "transparent"], default: "auto" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg", "webp"], default: "png" },
+      ],
+      inputs: [{ name: "prompt", type: "text", required: true, label: "Prompt" }],
+    },
+    "gpt-image-2-6/flare-image-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: gptImage2AspectRatios, default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
+        { name: "quality", type: "string", description: "Quality. Low and medium use several times more tokens than on 2.5; high and above cost the same.", enum: ["low", "medium", "high", "xhigh", "max", "auto"], default: "medium" },
+        { name: "complexity", type: "string", description: "Planning complexity", enum: ["low", "medium", "high"], default: "high" },
+        { name: "background", type: "string", description: "Background. Transparent needs png or webp.", enum: ["auto", "opaque", "transparent"], default: "auto" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg", "webp"], default: "png" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "input_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "gpt-image-2-6/sunburst-text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: gptImage2AspectRatios, default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
+        { name: "quality", type: "string", description: "Quality. Low and medium use several times more tokens than on 2.5; high and above cost the same.", enum: ["low", "medium", "high", "xhigh", "max", "auto"], default: "medium" },
+        { name: "complexity", type: "string", description: "Planning complexity", enum: ["low", "medium", "high"], default: "high" },
+        { name: "background", type: "string", description: "Background. Transparent needs png or webp.", enum: ["auto", "opaque", "transparent"], default: "auto" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg", "webp"], default: "png" },
+      ],
+      inputs: [{ name: "prompt", type: "text", required: true, label: "Prompt" }],
+    },
+    "gpt-image-2-6/sunburst-image-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: gptImage2AspectRatios, default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
+        { name: "quality", type: "string", description: "Quality. Low and medium use several times more tokens than on 2.5; high and above cost the same.", enum: ["low", "medium", "high", "xhigh", "max", "auto"], default: "medium" },
+        { name: "complexity", type: "string", description: "Planning complexity", enum: ["low", "medium", "high"], default: "high" },
+        { name: "background", type: "string", description: "Background. Transparent needs png or webp.", enum: ["auto", "opaque", "transparent"], default: "auto" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg", "webp"], default: "png" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "input_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "kling-4-0/image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio. auto follows the prompt and references.", enum: ["auto", "9:16", "2:3", "3:4", "1:1", "4:3", "3:2", "16:9", "21:9"], default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution. 8k returns JPEG.", enum: ["2k", "4k", "8k"], default: "2k" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: false, label: "Reference images", isArray: true },
+      ],
+    },
+    "minimax-h3/text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["auto", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9", "4:5", "3:4", "2:3", "9:16"], default: "auto" },
+        { name: "resolution", type: "string", description: "Output size: 1K about 1 MP, 2K about 4 MP, 4K about 16 MP", enum: ["1K", "2K", "4K"], default: "2K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "expand_prompt", type: "boolean", description: "Rewrite the prompt into a detailed description before generating", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+      ],
+    },
+    "minimax-h3/image-edit": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["auto", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9", "4:5", "3:4", "2:3", "9:16"], default: "auto" },
+        { name: "resolution", type: "string", description: "Output size: 1K about 1 MP, 2K about 4 MP, 4K about 16 MP", enum: ["1K", "2K", "4K"], default: "2K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "expand_prompt", type: "boolean", description: "Rewrite the prompt into a detailed description before generating", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "seedream/5-5-text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"], default: "1:1" },
+        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "2K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "background", type: "string", description: "Background. Transparent needs png.", enum: ["auto", "transparent", "opaque"], default: "auto" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+      ],
+    },
+    "seedream/5-5-image-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9", "auto"], default: "auto" },
+        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "2K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "background", type: "string", description: "Background. Transparent needs png.", enum: ["auto", "transparent", "opaque"], default: "auto" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "seedream/5-flash-text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"], default: "1:1" },
+        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+      ],
+    },
+    "seedream/5-flash-image-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"], default: "1:1" },
+        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "grok-imagine-image-2-0/text-to-image": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "2:3", "3:2", "16:9", "9:16"], default: "1:1" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+      ],
+    },
+    "grok-imagine-image-2-0/image-edit": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["auto", "1:1", "2:3", "3:2", "16:9", "9:16"], default: "auto" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+      ],
+    },
+    "qwen3/text-to-image": {
+      parameters: [
+        { name: "image_size", type: "string", description: "Output aspect ratio", enum: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"], default: "16:9" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "prompt_extend", type: "boolean", description: "Let the model rewrite and improve the prompt", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "negative_prompt", type: "text", required: false, label: "Negative Prompt" },
+      ],
+    },
+    "qwen3/image-to-image": {
+      parameters: [
+        { name: "image_size", type: "string", description: "Output aspect ratio", enum: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"], default: "16:9" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "prompt_extend", type: "boolean", description: "Let the model rewrite and improve the prompt", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+        { name: "negative_prompt", type: "text", required: false, label: "Negative Prompt" },
+      ],
+    },
+    "qwen3/pro-text-to-image": {
+      parameters: [
+        { name: "image_size", type: "string", description: "Output aspect ratio", enum: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"], default: "16:9" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "prompt_extend", type: "boolean", description: "Let the model rewrite and improve the prompt", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "negative_prompt", type: "text", required: false, label: "Negative Prompt" },
+      ],
+    },
+    "qwen3/pro-image-to-image": {
+      parameters: [
+        { name: "image_size", type: "string", description: "Output aspect ratio", enum: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"], default: "16:9" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
+        { name: "prompt_extend", type: "boolean", description: "Let the model rewrite and improve the prompt", default: true },
+        { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0, maximum: 2147483647 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "Image", isArray: true },
+        { name: "negative_prompt", type: "text", required: false, label: "Negative Prompt" },
+      ],
+    },
+    "kie/image-upscale": {
+      parameters: [
+        { name: "upscale_factor", type: "string", description: "Upscale factor", enum: ["1", "2", "4", "8"], default: "2" },
+      ],
+      inputs: [
+        { name: "image_url", type: "image", required: true, label: "Image" },
+      ],
+    },
+    "topaz/image-upscale": {
+      parameters: [
+        { name: "upscale_factor", type: "string", description: "Upscale factor", enum: ["1", "2", "4"], default: "2" },
+      ],
+      inputs: [
+        { name: "image_url", type: "image", required: true, label: "Image" },
+      ],
+    },
+    "recraft/crisp-upscale": {
+      parameters: [
+      ],
+      inputs: [
+        { name: "image", type: "image", required: true, label: "Image" },
+      ],
+    },
     "flux-2/pro-text-to-image": {
       parameters: [
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: flux2AspectRatios, default: "1:1" },
@@ -830,6 +1053,17 @@ function getKieSchema(modelId: string): ExtractedSchema {
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "2:3", "3:2", "4:3", "16:9", "9:16", "21:9", "auto"], default: "1:1" },
         { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
         { name: "output_format", type: "string", description: "Output format", enum: ["png", "jpg"], default: "png" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_input", type: "image", required: false, label: "Image", isArray: true },
+      ],
+    },
+    "nano-banana-2-1": {
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9", "auto"], default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
+        { name: "output_format", type: "string", description: "Output image format", enum: ["jpg", "png"], default: "jpg" },
       ],
       inputs: [
         { name: "prompt", type: "text", required: true, label: "Prompt" },

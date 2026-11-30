@@ -98,6 +98,7 @@ import {
   executeVideoFrameGrab,
   executeRemoveBackground,
   executeImageResize,
+  executeScript,
   executeGifEncoder,
   executeGlbViewer,
   executeRouter,
@@ -506,7 +507,7 @@ export { GROUP_COLORS } from "./utils/nodeDefaults";
 /** Node types whose output carries image data */
 const IMAGE_SOURCE_NODE_TYPES = new Set<string>([
   "imageInput", "annotation", "nanoBanana", "glbViewer", "videoFrameGrab", "removeBackground",
-  "imageResize", "gifEncoder",
+  "imageResize", "gifEncoder", "script",
 ]);
 
 /**
@@ -1810,6 +1811,9 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           case "imageResize":
             await executeImageResize(executionCtx);
             break;
+          case "script":
+            await executeScript(executionCtx);
+            break;
           case "gifEncoder":
             await executeGifEncoder(executionCtx);
             break;
@@ -2180,8 +2184,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         set({ isRunning: false, currentNodeIds: [], _abortController: null });
         await logger.endSession();
         return;
-      } else if (node.type === "imageResize") {
-        await executeImageResize(executionCtx);
+      } else if (node.type === "imageResize" || node.type === "script") {
+        await (node.type === "script" ? executeScript(executionCtx) : executeImageResize(executionCtx));
         set({ isRunning: false, currentNodeIds: [], _abortController: null });
         await logger.endSession();
         return;
@@ -2383,6 +2387,9 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           break;
         case "imageResize":
           await executeImageResize(executionCtx);
+          break;
+        case "script":
+          await executeScript(executionCtx);
           break;
         case "gifEncoder":
           await executeGifEncoder(executionCtx);

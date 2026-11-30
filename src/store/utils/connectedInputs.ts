@@ -22,6 +22,7 @@ import {
   VideoFrameGrabNodeData,
   RemoveBackgroundNodeData,
   ImageResizeNodeData,
+  ScriptNodeData,
   GifEncoderNodeData,
   PromptNodeData,
   ArrayNodeData,
@@ -123,6 +124,8 @@ export function getSourceOutput(
     return { type: "image", value: (sourceNode.data as VideoFrameGrabNodeData).outputImage };
   } else if (sourceNode.type === "removeBackground") {
     return { type: "image", value: (sourceNode.data as RemoveBackgroundNodeData).outputImage };
+  } else if (sourceNode.type === "script") {
+    return { type: "image", value: (sourceNode.data as ScriptNodeData).outputImage };
   } else if (sourceNode.type === "imageResize") {
     return { type: "image", value: (sourceNode.data as ImageResizeNodeData).outputImage };
   } else if (sourceNode.type === "gifEncoder") {

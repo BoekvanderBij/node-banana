@@ -34,6 +34,118 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         resolution: "1K",
       };
 
+    // GPT Image 2.6 (Flare and Sunburst) — resolution AND quality, plus complexity.
+    // 'auto' aspect is fine at every resolution on 2.6 (Kie maps it to 1:1 sizes).
+    case "gpt-image-2-6/flare-text-to-image":
+    case "gpt-image-2-6/flare-image-to-image":
+    case "gpt-image-2-6/sunburst-text-to-image":
+    case "gpt-image-2-6/sunburst-image-to-image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "1K",
+        quality: "medium",
+        output_format: "png",
+      };
+
+    case "kling-4-0/image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2k",
+      };
+
+    case "minimax-h3/text-to-image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2K",
+        output_format: "png",
+      };
+
+    case "minimax-h3/image-edit":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-5-text-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-5-image-to-image":
+      return {
+        aspect_ratio: "auto",
+        size: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-flash-text-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "1K",
+        output_format: "png",
+      };
+
+    case "seedream/5-flash-image-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "1K",
+        output_format: "png",
+      };
+
+    case "grok-imagine-image-2-0/text-to-image":
+      return {
+        aspect_ratio: "1:1",
+      };
+
+    case "grok-imagine-image-2-0/image-edit":
+      return {
+        aspect_ratio: "auto",
+      };
+
+    case "qwen3/text-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/image-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/pro-text-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/pro-image-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "kie/image-upscale":
+      return {
+        upscale_factor: "2",
+      };
+
+    case "topaz/image-upscale":
+      return {
+        upscale_factor: "2",
+      };
+
+    case "recraft/crisp-upscale":
+      return {};
+
     // Z-Image model
     case "z-image":
       return {
@@ -48,8 +160,9 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         quality: "basic",
       };
 
-    // Nano Banana 2 (Kie)
+    // Nano Banana 2 and 2.1 (Kie) — same parameters
     case "nano-banana-2":
+    case "nano-banana-2-1":
       return {
         aspect_ratio: "auto",
         resolution: "1K",
@@ -245,10 +358,15 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
 export function getKieImageInputKey(modelId: string): string {
   // Model-specific parameter names
   if (modelId === "nano-banana-2") return "image_input";
+  if (modelId === "nano-banana-2-1") return "image_input";
+  if (modelId === "kie/image-upscale") return "image_url";
+  if (modelId === "topaz/image-upscale") return "image_url";
+  if (modelId === "recraft/crisp-upscale") return "image";
   if (modelId === "nano-banana-pro") return "image_input";
   if (modelId === "seedream/4.5-edit") return "image_urls";
   if (modelId === "gpt-image/1.5-image-to-image") return "input_urls";
   if (modelId === "gpt-image-2-image-to-image") return "input_urls";
+  if (modelId.startsWith("gpt-image-2-6/") && modelId.endsWith("image-to-image")) return "input_urls";
   // Flux-2 I2I models use input_urls
   if (modelId === "flux-2/pro-image-to-image" || modelId === "flux-2/flex-image-to-image") return "input_urls";
   // Wan 2.7 Image uses input_urls
@@ -444,8 +562,9 @@ export async function submitKieTask(
   if (modelId.startsWith("gpt-image/1.5") || modelId.startsWith("gpt-image-2")) {
     delete inputParams.size;
   }
-  // GPT Image 2 has no 'quality' parameter; drop it if a node carried it over
-  if (modelId.startsWith("gpt-image-2")) {
+  // GPT Image 2 has no 'quality' parameter; drop it if a node carried it over.
+  // Exact ids: "gpt-image-2-6/..." also starts with "gpt-image-2" and DOES take quality.
+  if (modelId === "gpt-image-2-text-to-image" || modelId === "gpt-image-2-image-to-image") {
     delete inputParams.quality;
   }
 
@@ -510,6 +629,15 @@ export async function submitKieTask(
     } else {
       inputParams[imageKey] = imageUrls;
     }
+  }
+
+  // Image upscalers take only an image: drop a prompt a node may carry
+  if (modelId === "kie/image-upscale" || modelId === "topaz/image-upscale" || modelId === "recraft/crisp-upscale") {
+    delete inputParams.prompt;
+  }
+  // Recraft's "image" is a single URL, not an array
+  if (modelId === "recraft/crisp-upscale" && Array.isArray(inputParams.image)) {
+    inputParams.image = inputParams.image[0];
   }
 
   // Veo 3 models use a different API endpoint and request format

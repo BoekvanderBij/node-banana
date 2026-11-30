@@ -11,6 +11,7 @@ import { useWorkflowStore } from "@/store/workflowStore";
 import { FTUXModal } from "@/components/onboarding/FTUXModal";
 import { getFTUXCompleted, setFTUXCompleted } from "@/store/utils/localStorage";
 import { useFTUXStore } from "@/store/ftuxStore";
+import { ClaudeCanvasBridge } from "@/claude-canvas/ClaudeCanvasBridge"; // fork-only: claude-canvas/PLAN.md
 
 export default function Home() {
   const initializeAutoSave = useWorkflowStore(
@@ -56,6 +57,7 @@ export default function Home() {
 
   return (
     <ReactFlowProvider>
+      <ClaudeCanvasBridge />
       <div className="h-screen flex flex-col">
         <Header />
         <ErrorBoundary

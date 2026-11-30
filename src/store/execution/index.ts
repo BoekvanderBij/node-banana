@@ -48,6 +48,7 @@ export {
 
 export { executeRemoveBackground } from "./removeBackgroundExecutor";
 export { executeImageResize, executeGifEncoder } from "./imageProcessingExecutors";
+export { executeScript } from "./scriptExecutor"; // fork-only: claude-canvas
 
 export { executeComfyApp } from "./comfyAppExecutor";
 

@@ -20,6 +20,7 @@ export { VideoTrimNode } from "./VideoTrimNode";
 export { VideoFrameGrabNode } from "./VideoFrameGrabNode";
 export { RemoveBackgroundNode } from "./RemoveBackgroundNode";
 export { ImageResizeNode } from "./ImageResizeNode";
+export { ScriptNode } from "./ScriptNode"; // fork-only: claude-canvas
 export { GifEncoderNode } from "./GifEncoderNode";
 export { RouterNode } from "./RouterNode";
 export { SwitchNode } from "./SwitchNode";

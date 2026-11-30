@@ -46,6 +46,7 @@ import {
   VideoFrameGrabNode,
   RemoveBackgroundNode,
   ImageResizeNode,
+  ScriptNode,
   GifEncoderNode,
   RouterNode,
   SwitchNode,
@@ -118,6 +119,7 @@ const rawNodeTypes: NodeTypes = {
   videoFrameGrab: VideoFrameGrabNode,
   removeBackground: RemoveBackgroundNode,
   imageResize: ImageResizeNode,
+  script: ScriptNode,
   gifEncoder: GifEncoderNode,
   router: RouterNode,
   switch: SwitchNode,
@@ -199,6 +201,7 @@ function getMiniMapNodeColor(node: Node): string {
     case "videoFrameGrab": return "#38bdf8";
     case "removeBackground": return "#2dd4bf";
     case "imageResize": return "#0d9488";
+    case "script": return "#DDF247";
     case "gifEncoder": return "#f472b6";
     case "router": return "#6b7280";
     case "switch": return "#8b5cf6";
@@ -311,6 +314,8 @@ const getNodeHandles = (nodeType: string): { inputs: string[]; outputs: string[]
     case "removeBackground":
     case "imageResize":
       return { inputs: ["image"], outputs: ["image"] };
+    case "script":
+      return { inputs: ["image", "text"], outputs: ["image"] };
     case "gifEncoder":
       return { inputs: ["image"], outputs: ["image"] };
     case "router":
@@ -555,6 +560,7 @@ export function WorkflowCanvas() {
     videoFrameGrab: 'Frame Grab',
     removeBackground: 'Remove Background',
     imageResize: 'Image Resize',
+    script: 'Script',
     gifEncoder: 'GIF Encoder',
     router: 'Router',
     switch: 'Switch',
@@ -1452,7 +1458,7 @@ export function WorkflowCanvas() {
           }
         } else if (nodeType === "nanoBanana" || nodeType === "generateVideo") {
           targetHandleId = "image";
-        } else if (nodeType === "imageResize") {
+        } else if (nodeType === "imageResize" || nodeType === "script") {
           targetHandleId = "image";
           sourceHandleIdForNewNode = "image";
         } else if (nodeType === "gifEncoder") {

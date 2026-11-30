@@ -25,6 +25,7 @@ import { executeSplitGrid } from "./splitGridExecutor";
 import { executeVideoStitch, executeEaseCurve, executeVideoTrim, executeVideoFrameGrab } from "./videoProcessingExecutors";
 import { executeRemoveBackground } from "./removeBackgroundExecutor";
 import { executeImageResize, executeGifEncoder } from "./imageProcessingExecutors";
+import { executeScript } from "./scriptExecutor"; // fork-only: claude-canvas
 import { executeGenerateAudio } from "./generateAudioExecutor";
 import { executeComfyApp } from "./comfyAppExecutor";
 
@@ -123,6 +124,9 @@ export async function executeNode(
       break;
     case "imageResize":
       await executeImageResize(ctx);
+      break;
+    case "script":
+      await executeScript(ctx);
       break;
     case "gifEncoder":
       await executeGifEncoder(ctx);

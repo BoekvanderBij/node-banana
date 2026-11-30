@@ -612,7 +612,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
             <img
               src={adaptiveOutputImage ?? undefined}
               alt="Generated"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain" /* fork-only: show the whole image, not a square crop */
             />
             {nodeData.__usedFallback && (
               <div

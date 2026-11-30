@@ -47,6 +47,7 @@ export type NodeType =
   | "videoFrameGrab"
   | "removeBackground"
   | "imageResize"
+  | "script" // fork-only: claude-canvas
   | "gifEncoder"
   | "router"
   | "switch"
@@ -606,6 +607,19 @@ export type ImageResizeMode = "exact" | "maxEdge" | "scale";
 export type ImageResizeFit = "contain" | "cover" | "stretch";
 export type ImageResizeFormat = "keep" | "png" | "jpeg" | "webp";
 
+/**
+ * Script node (fork-only, claude-canvas/PLAN.md) - runs a local Python script
+ */
+export interface ScriptNodeData extends BaseNodeData {
+  script: string | null;
+  params: Record<string, string>;
+  outputImage: string | null;
+  outputImages: string[];
+  outputText: string | null;
+  status: NodeStatus;
+  error: string | null;
+}
+
 export interface ImageResizeNodeData extends BaseNodeData {
   sourceImage: string | null;
   outputImage: string | null;
@@ -745,6 +759,7 @@ export type WorkflowNodeData =
   | VideoFrameGrabNodeData
   | RemoveBackgroundNodeData
   | ImageResizeNodeData
+  | ScriptNodeData
   | GifEncoderNodeData
   | RouterNodeData
   | SwitchNodeData

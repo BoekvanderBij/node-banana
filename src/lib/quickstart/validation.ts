@@ -68,6 +68,7 @@ const DEFAULT_DIMENSIONS: Record<NodeType, { width: number; height: number }> = 
   videoFrameGrab: { width: 320, height: 320 },
   removeBackground: { width: 320, height: 320 },
   imageResize: { width: 320, height: 360 },
+  script: { width: 320, height: 400 },
   gifEncoder: { width: 480, height: 380 },
   router: { width: 200, height: 80 },
   switch: { width: 220, height: 120 },
@@ -439,6 +440,8 @@ function createDefaultNodeData(type: NodeType): WorkflowNodeData {
         status: "idle",
         error: null,
       };
+    case "script": // fork-only: claude-canvas
+      return { script: null, params: {}, outputImage: null, outputImages: [], outputText: null, status: "idle", error: null };
     case "gifEncoder":
       return {
         clipOrder: [],

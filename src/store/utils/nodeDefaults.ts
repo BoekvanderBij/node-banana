@@ -23,6 +23,7 @@ import {
   VideoFrameGrabNodeData,
   RemoveBackgroundNodeData,
   ImageResizeNodeData,
+  ScriptNodeData,
   GifEncoderNodeData,
   RouterNodeData,
   SwitchNodeData,
@@ -64,6 +65,7 @@ export const defaultNodeDimensions: Record<NodeType, { width: number; height: nu
   videoFrameGrab: { width: 320, height: 320 },
   removeBackground: { width: 320, height: 320 },
   imageResize: { width: 320, height: 360 },
+  script: { width: 320, height: 400 },
   gifEncoder: { width: 480, height: 380 },
   router: { width: 200, height: 80 },
   switch: { width: 220, height: 120 },
@@ -366,6 +368,16 @@ export const createDefaultNodeData = (type: NodeType): WorkflowNodeData => {
         status: "idle",
         error: null,
       } as ImageResizeNodeData;
+    case "script":
+      return {
+        script: null,
+        params: {},
+        outputImage: null,
+        outputImages: [],
+        outputText: null,
+        status: "idle",
+        error: null,
+      } as ScriptNodeData;
     case "gifEncoder":
       return {
         clipOrder: [],
