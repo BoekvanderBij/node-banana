@@ -321,6 +321,8 @@ const GroupControls = memo(function GroupControls({
         {/* Inner scaled element: bottom-anchored so it grows upward, scale keeps bottom-left fixed */}
         <div
           ref={menuRef}
+          // fork-only: right-click on the group's title bar opens its menu (Delete is there)
+          onContextMenu={showInteractiveControls ? (e) => { e.preventDefault(); e.stopPropagation(); setShowMenu(true); } : undefined}
           className={`absolute left-0 select-none ${
             showInteractiveControls
               ? "pointer-events-auto cursor-grab active:cursor-grabbing"

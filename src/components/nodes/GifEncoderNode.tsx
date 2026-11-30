@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
-import { useWorkflowStore } from "@/store/workflowStore";
+import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import type { GifEncoderNodeData, WorkflowNode } from "@/types";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
@@ -104,7 +104,7 @@ export function GifEncoderNode({ id, data, selected }: NodeProps<GifEncoderNodeT
   const updateNodeData = useWorkflowStore((state) => state.updateNodeData);
   const regenerateNode = useWorkflowStore((state) => state.regenerateNode);
   const removeEdge = useWorkflowStore((state) => state.removeEdge);
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
   const edges = useWorkflowStore((state) => state.edges);
   const nodes = useWorkflowStore((state) => state.nodes);
   const showLabels = useShowHandleLabels(selected);

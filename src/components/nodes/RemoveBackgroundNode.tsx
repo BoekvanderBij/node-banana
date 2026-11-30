@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
-import { useWorkflowStore } from "@/store/workflowStore";
+import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { BackgroundRemovalModel, RemoveBackgroundNodeData } from "@/types";
 import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
@@ -29,7 +29,7 @@ export function RemoveBackgroundNode({ id, data, selected }: NodeProps<RemoveBac
   const nodeData = data;
   const adaptiveOutputImage = useAdaptiveImageSrc(nodeData.outputImage, id);
   const updateNodeData = useWorkflowStore((state) => state.updateNodeData);
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
   const getConnectedInputs = useWorkflowStore((state) => state.getConnectedInputs);
   const edges = useWorkflowStore((state) => state.edges);
   const nodes = useWorkflowStore((state) => state.nodes);

@@ -4,7 +4,7 @@ import React, { useCallback, useState, useEffect, useMemo } from "react";
 import { Handle, Position, NodeProps, Node, useReactFlow } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
 import { ModelParameters } from "./ModelParameters";
-import { useWorkflowStore, useProviderApiKeys } from "@/store/workflowStore";
+import { useWorkflowStore, useProviderApiKeys, nodeBusy } from "@/store/workflowStore";
 import { deduplicatedFetch } from "@/utils/deduplicatedFetch";
 import { GenerateVideoNodeData, ProviderType, SelectedModel, ModelInputDef } from "@/types";
 import { ProviderModel, ModelCapability } from "@/lib/providers/types";
@@ -235,7 +235,7 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
   );
 
   const regenerateNode = useWorkflowStore((state) => state.regenerateNode);
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
 
   const handleRegenerate = useCallback(() => {
     regenerateNode(id);

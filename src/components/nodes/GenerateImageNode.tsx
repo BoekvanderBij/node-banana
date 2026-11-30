@@ -4,7 +4,7 @@ import React, { useCallback, useState, useEffect, useMemo, useRef } from "react"
 import { Handle, Position, NodeProps, Node, useReactFlow } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
 import { ModelParameters } from "./ModelParameters";
-import { useWorkflowStore, saveNanoBananaDefaults, useProviderApiKeys } from "@/store/workflowStore";
+import { useWorkflowStore, saveNanoBananaDefaults, useProviderApiKeys, nodeBusy } from "@/store/workflowStore";
 import { deduplicatedFetch } from "@/utils/deduplicatedFetch";
 import { NanoBananaNodeData, AspectRatio, Resolution, MODEL_DISPLAY_NAMES, ProviderType, SelectedModel, ModelInputDef, GEMINI_IMAGE_MODELS, ModelType } from "@/types";
 import { ProviderModel, ModelCapability } from "@/lib/providers/types";
@@ -23,6 +23,7 @@ import { useLoadGenerationById } from "@/hooks/useLoadGenerationById";
 import { useGenerationCarousel } from "@/hooks/useGenerationCarousel";
 import { useErrorToast } from "@/hooks/useErrorToast";
 import { useAutoResizeOnMedia } from "@/hooks/useAutoResizeOnMedia";
+import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 /** Reorder items so they read column-first in a row-based CSS grid.
  *  e.g. [1,2,3,4,5,6,7,8] with 2 cols → [1,5,2,6,3,7,4,8] */
@@ -319,7 +320,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
   }, [id, updateNodeData]);
 
   const regenerateNode = useWorkflowStore((state) => state.regenerateNode);
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
 
   const handleRegenerate = useCallback(() => {
     regenerateNode(id);
@@ -413,7 +414,8 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
   useErrorToast(nodeData.status, nodeData.error, "Generation failed");
 
   // Auto-resize node when output image changes
-  useAutoResizeOnMedia(id, nodeData.outputImage, getImageDimensions);
+  // fork-only: ImageFit (claude-canvas) sizes image nodes: width kept, height follows the image
+  void useAutoResizeOnMedia; void getImageDimensions;
 
   return (
     <>
@@ -612,8 +614,9 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
             <img
               src={adaptiveOutputImage ?? undefined}
               alt="Generated"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain" /* fork-only: show the whole image, not a square crop */
             />
+            {!nodeData.__usedFallback && <ImageSizeBadge src={nodeData.outputImage} />}
             {nodeData.__usedFallback && (
               <div
                 className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-300 text-[9px] font-medium pointer-events-auto z-10"

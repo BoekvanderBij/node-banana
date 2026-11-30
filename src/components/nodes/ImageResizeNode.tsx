@@ -3,11 +3,12 @@
 import { useEffect, useMemo } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
-import { useWorkflowStore } from "@/store/workflowStore";
+import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import type { ImageResizeNodeData, ImageResizeFit, ImageResizeFormat, ImageResizeMode } from "@/types";
 import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type ImageResizeNodeType = Node<ImageResizeNodeData, "imageResize">;
 
@@ -23,7 +24,7 @@ export function ImageResizeNode({ id, data, selected }: NodeProps<ImageResizeNod
   const adaptiveOutput = useAdaptiveImageSrc(nodeData.outputImage, id);
   const updateNodeData = useWorkflowStore((state) => state.updateNodeData);
   const regenerateNode = useWorkflowStore((state) => state.regenerateNode);
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
   const getConnectedInputs = useWorkflowStore((state) => state.getConnectedInputs);
   const edges = useWorkflowStore((state) => state.edges);
   const nodes = useWorkflowStore((state) => state.nodes);
@@ -88,6 +89,9 @@ export function ImageResizeNode({ id, data, selected }: NodeProps<ImageResizeNod
               alt="Resize preview"
               className="absolute inset-0 w-full h-full object-contain rounded"
             />
+          ) : null}
+          {nodeData.outputImage || nodeData.sourceImage ? (
+            <ImageSizeBadge src={nodeData.outputImage ?? nodeData.sourceImage} />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center">
               <span className="text-[10px] text-neutral-500">Connect an image</span>

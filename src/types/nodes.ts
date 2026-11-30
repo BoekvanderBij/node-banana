@@ -47,6 +47,10 @@ export type NodeType =
   | "videoFrameGrab"
   | "removeBackground"
   | "imageResize"
+  | "script" // fork-only: claude-canvas
+  | "maskChanges" // fork-only: claude-canvas
+  | "cropBox" // fork-only: claude-canvas
+  | "pasteBack" // fork-only: claude-canvas
   | "gifEncoder"
   | "router"
   | "switch"
@@ -606,6 +610,66 @@ export type ImageResizeMode = "exact" | "maxEdge" | "scale";
 export type ImageResizeFit = "contain" | "cover" | "stretch";
 export type ImageResizeFormat = "keep" | "png" | "jpeg" | "webp";
 
+/**
+ * Script node (fork-only, claude-canvas/PLAN.md) - runs a local Python script
+ */
+export interface ScriptNodeData extends BaseNodeData {
+  script: string | null;
+  params: Record<string, string>;
+  outputImage: string | null;
+  outputImages: string[];
+  outputText: string | null;
+  status: NodeStatus;
+  error: string | null;
+}
+
+/**
+ * Mask to changes node (fork-only, claude-canvas): keeps image 1 except where image 2 really
+ * changed it. Automatic mask (claude-canvas/scripts/mask_auto.py) plus painting on top; the
+ * feather applies to both. Only `paint` and the settings are saved; the rest is re-run.
+ */
+/** Crop node (fork-only, claude-canvas): drag a box; outputs crop, original and box. */
+export interface CropBoxNodeData extends BaseNodeData {
+  sourceImage: string | null;
+  sourceWidth: number | null;
+  sourceHeight: number | null;
+  box: { x0: number; y0: number; x1: number; y1: number } | null;
+  mode: "free" | "snap" | "1:1" | "16:9" | "21:9";
+  aspect: string | null;     // the Nano Banana aspect the box was fitted to
+  cut: boolean;              // the image was too small for the shape
+  outputImage: string | null; // the crop
+  boxText: string | null;     // JSON for the Paste back node
+  status: NodeStatus;
+  error: string | null;
+}
+
+/** Paste back node (fork-only, claude-canvas): original + edited crop + box -> full image. */
+export interface PasteBackNodeData extends BaseNodeData {
+  feather: number;           // per mille of the box's short side
+  align: boolean;
+  outputImage: string | null;
+  info: string | null;
+  status: NodeStatus;
+  error: string | null;
+}
+
+export interface MaskChangesNodeData extends BaseNodeData {
+  autoMask: string | null;   // white = take the edit (hard, mask resolution)
+  matched: string | null;    // the edit, colour-matched to image 1, full size
+  original: string | null;   // image 1 as it was when the mask was found
+  paint: string | null;      // painting on top: opaque white = add, opaque black = remove
+  feather: number;           // per mille of the short side
+  light?: number;            // 0-100: the edit's broad light carried past the mask (default 100)
+  threshold: number;         // sensitivity for the automatic mask (35 = default, lower finds more)
+  method?: "smart" | "colour"; // automatic mask method (smart = aligned, relight-aware; colour = v1)
+  showOverlay: boolean;      // red = automatic, blue = painted
+  view?: "mask" | "result" | "difference"; // what the preview shows (Difference = |original - aligned edit|)
+  outputImage: string | null;
+  info: string | null;
+  status: NodeStatus;
+  error: string | null;
+}
+
 export interface ImageResizeNodeData extends BaseNodeData {
   sourceImage: string | null;
   outputImage: string | null;
@@ -745,6 +809,10 @@ export type WorkflowNodeData =
   | VideoFrameGrabNodeData
   | RemoveBackgroundNodeData
   | ImageResizeNodeData
+  | ScriptNodeData
+  | MaskChangesNodeData
+  | CropBoxNodeData
+  | PasteBackNodeData
   | GifEncoderNodeData
   | RouterNodeData
   | SwitchNodeData

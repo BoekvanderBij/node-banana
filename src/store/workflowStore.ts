@@ -98,6 +98,10 @@ import {
   executeVideoFrameGrab,
   executeRemoveBackground,
   executeImageResize,
+  executeScript,
+  executeMaskChanges, // fork-only: claude-canvas
+  executeCropBox, // fork-only: claude-canvas
+  executePasteBack, // fork-only: claude-canvas
   executeGifEncoder,
   executeGlbViewer,
   executeRouter,
@@ -476,6 +480,20 @@ let hoverRafId: number | null = null;
 // Track pending save-generation syncs to ensure IDs are resolved before workflow save
 const pendingImageSyncs = new Map<string, Promise<void>>();
 
+// fork-only (claude-canvas, 30 Nov 2026): single-node runs may overlap. Each regenerateNode run
+// registers its node here with its own AbortController; isRunning stays true while any run is
+// going and currentNodeIds lists the nodes being run. isRunning with no registered run means a
+// whole-workflow or selection run, which still runs alone.
+const nodeRuns = new Map<string, AbortController>();
+/** True when this node is being run, or a whole-workflow / selection run is going. */
+export function nodeBusy(s: { isRunning: boolean; currentNodeIds: string[] }, id: string): boolean {
+  return s.isRunning && (nodeRuns.size === 0 || s.currentNodeIds.includes(id));
+}
+/** A whole-workflow or selection run is going (single-node runs do not count). */
+export function isFullRunActive(s: { isRunning: boolean }): boolean {
+  return s.isRunning && nodeRuns.size === 0;
+}
+
 // Wait for all pending image syncs to complete (with timeout to prevent infinite hangs)
 async function waitForPendingImageSyncs(timeout: number = 60000): Promise<void> {
   if (pendingImageSyncs.size === 0) return;
@@ -506,7 +524,7 @@ export { GROUP_COLORS } from "./utils/nodeDefaults";
 /** Node types whose output carries image data */
 const IMAGE_SOURCE_NODE_TYPES = new Set<string>([
   "imageInput", "annotation", "nanoBanana", "glbViewer", "videoFrameGrab", "removeBackground",
-  "imageResize", "gifEncoder",
+  "imageResize", "gifEncoder", "script", "maskChanges", "cropBox", "pasteBack",
 ]);
 
 /**
@@ -1810,6 +1828,18 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           case "imageResize":
             await executeImageResize(executionCtx);
             break;
+          case "script":
+            await executeScript(executionCtx);
+            break;
+          case "maskChanges": // fork-only: claude-canvas
+            await executeMaskChanges(executionCtx);
+            break;
+          case "cropBox": // fork-only: claude-canvas
+            await executeCropBox(executionCtx);
+            break;
+          case "pasteBack": // fork-only: claude-canvas
+            await executePasteBack(executionCtx);
+            break;
           case "gifEncoder":
             await executeGifEncoder(executionCtx);
             break;
@@ -2009,6 +2039,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
     if (controller) {
       controller.abort("user-cancelled");
     }
+    for (const c of nodeRuns.values()) c.abort("user-cancelled"); // fork-only
+    nodeRuns.clear();
     set({ isRunning: false, currentNodeIds: [], skippedNodeIds: new Set(), _abortController: null });
   },
 
@@ -2104,8 +2136,13 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
   regenerateNode: async (nodeId: string) => {
     const { nodes, updateNodeData, isRunning } = get();
 
-    if (isRunning) {
+    // fork-only: refuse only while a whole-workflow run is going or this node already runs
+    if (isRunning && nodeRuns.size === 0) {
       logger.warn('node.execution', 'Cannot regenerate node, workflow already running', { nodeId });
+      return;
+    }
+    if (nodeRuns.has(nodeId)) {
+      logger.warn('node.execution', 'Node is already running', { nodeId });
       return;
     }
 
@@ -2123,9 +2160,16 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
     // Create AbortController so stopWorkflow() can cancel regeneration
     const abortController = new AbortController();
-    set({ isRunning: true, currentNodeIds: [nodeId], _abortController: abortController });
+    const firstRun = nodeRuns.size === 0;
+    nodeRuns.set(nodeId, abortController);
+    set({ isRunning: true, currentNodeIds: [...nodeRuns.keys()], _abortController: abortController });
+    const finishRun = () => {
+      nodeRuns.delete(nodeId);
+      const rest = [...nodeRuns.values()];
+      set({ isRunning: rest.length > 0, currentNodeIds: [...nodeRuns.keys()], _abortController: rest.length ? rest[rest.length - 1] : null });
+    };
 
-    await logger.startSession();
+    if (firstRun) await logger.startSession();
     logger.info('node.execution', 'Regenerating node', {
       nodeId,
       nodeType: node.type,
@@ -2157,45 +2201,45 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         await executeSplitGrid(executionCtx);
       } else if (node.type === "videoStitch") {
         await executeVideoStitch(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "easeCurve") {
         await executeEaseCurve(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "videoTrim") {
         await executeVideoTrim(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "videoFrameGrab") {
         await executeVideoFrameGrab(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "removeBackground") {
         await executeRemoveBackground(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
-      } else if (node.type === "imageResize") {
-        await executeImageResize(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+      } else if (node.type === "imageResize" || node.type === "script" || node.type === "maskChanges" || node.type === "cropBox" || node.type === "pasteBack") { // fork-only: claude-canvas nodes
+        await (node.type === "script" ? executeScript(executionCtx) : node.type === "maskChanges" ? executeMaskChanges(executionCtx) : node.type === "cropBox" ? executeCropBox(executionCtx) : node.type === "pasteBack" ? executePasteBack(executionCtx) : executeImageResize(executionCtx));
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "gifEncoder") {
         await executeGifEncoder(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       } else if (node.type === "comfyApp") {
         await executeComfyApp(executionCtx);
       } else if (node.type === "output") {
         await executeOutput(executionCtx);
-        set({ isRunning: false, currentNodeIds: [], _abortController: null });
-        await logger.endSession();
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
         return;
       }
 
@@ -2224,10 +2268,10 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       }
 
       logger.info('node.execution', 'Node regeneration completed successfully', { nodeId });
-      set({ isRunning: false, currentNodeIds: [], _abortController: null });
+      finishRun();
 
       saveLogSession();
-      await logger.endSession();
+      if (nodeRuns.size === 0) await logger.endSession();
     } catch (error) {
       logger.error('node.error', 'Node regeneration failed', {
         nodeId,
@@ -2236,10 +2280,10 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         status: "error",
         error: error instanceof Error ? error.message : "Regeneration failed",
       });
-      set({ isRunning: false, currentNodeIds: [], _abortController: null });
+      finishRun();
 
       saveLogSession();
-      await logger.endSession();
+      if (nodeRuns.size === 0) await logger.endSession();
     }
   },
 
@@ -2384,6 +2428,18 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         case "imageResize":
           await executeImageResize(executionCtx);
           break;
+        case "script":
+          await executeScript(executionCtx);
+          break;
+        case "maskChanges": // fork-only: claude-canvas
+          await executeMaskChanges(executionCtx);
+          break;
+        case "cropBox": // fork-only: claude-canvas
+          await executeCropBox(executionCtx);
+          break;
+        case "pasteBack": // fork-only: claude-canvas
+          await executePasteBack(executionCtx);
+          break;
         case "gifEncoder":
           await executeGifEncoder(executionCtx);
           break;
@@ -2520,6 +2576,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
     // the freshly loaded nodes — especially when ids are reused across reloads.
     const inflight = get()._abortController;
     if (inflight) inflight.abort("workflow-replaced");
+    for (const c of nodeRuns.values()) c.abort("workflow-replaced"); // fork-only
+    nodeRuns.clear();
     set({ isRunning: false, pausedAtNodeId: null, currentNodeIds: [], _abortController: null });
 
     // Update nodeIdCounter to avoid ID collisions
@@ -2644,7 +2702,9 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       workflowId: workflow.id || null,
       workflowName: workflow.name,
       saveDirectoryPath: directoryPath || null,
-      generationsPath: savedConfig?.generationsPath || null,
+      // fork-only: a project this browser has not saved before (made on disk, opened by path)
+      // has no saved config; without this the history arrows could not load anything.
+      generationsPath: savedConfig?.generationsPath || (directoryPath ? `${directoryPath}${directoryPath.includes("\\") ? "\\" : "/"}generations` : null),
       lastSavedAt: savedConfig?.lastSavedAt || null,
       hasUnsavedChanges: false,
       // Restore cost data

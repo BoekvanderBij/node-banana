@@ -23,6 +23,10 @@ import {
   VideoFrameGrabNodeData,
   RemoveBackgroundNodeData,
   ImageResizeNodeData,
+  ScriptNodeData,
+  MaskChangesNodeData,
+  CropBoxNodeData,
+  PasteBackNodeData,
   GifEncoderNodeData,
   RouterNodeData,
   SwitchNodeData,
@@ -64,6 +68,10 @@ export const defaultNodeDimensions: Record<NodeType, { width: number; height: nu
   videoFrameGrab: { width: 320, height: 320 },
   removeBackground: { width: 320, height: 320 },
   imageResize: { width: 320, height: 360 },
+  script: { width: 320, height: 400 },
+  maskChanges: { width: 420, height: 600 }, // fork-only: claude-canvas
+  cropBox: { width: 440, height: 480 }, // fork-only: claude-canvas
+  pasteBack: { width: 340, height: 400 }, // fork-only: claude-canvas
   gifEncoder: { width: 480, height: 380 },
   router: { width: 200, height: 80 },
   switch: { width: 220, height: 120 },
@@ -366,6 +374,29 @@ export const createDefaultNodeData = (type: NodeType): WorkflowNodeData => {
         status: "idle",
         error: null,
       } as ImageResizeNodeData;
+    case "script":
+      return {
+        script: null,
+        params: {},
+        outputImage: null,
+        outputImages: [],
+        outputText: null,
+        status: "idle",
+        error: null,
+      } as ScriptNodeData;
+    case "maskChanges": // fork-only: claude-canvas
+      return {
+        autoMask: null, matched: null, original: null, paint: null,
+        feather: 15, light: 100, threshold: 35, method: "smart", showOverlay: true,
+        outputImage: null, info: null, status: "idle", error: null,
+      } as MaskChangesNodeData;
+    case "cropBox": // fork-only: claude-canvas
+      return {
+        sourceImage: null, sourceWidth: null, sourceHeight: null, box: null, mode: "free",
+        aspect: null, cut: false, outputImage: null, boxText: null, status: "idle", error: null,
+      } as CropBoxNodeData;
+    case "pasteBack": // fork-only: claude-canvas
+      return { feather: 30, align: true, outputImage: null, info: null, status: "idle", error: null } as PasteBackNodeData;
     case "gifEncoder":
       return {
         clipOrder: [],

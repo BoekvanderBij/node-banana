@@ -6,6 +6,7 @@ import { QuickstartBackButton } from "./QuickstartBackButton";
 import {
   getWorkflowsDirectory,
   setWorkflowsDirectory,
+  loadSaveConfigs, // fork-only: recent projects
 } from "@/store/utils/localStorage";
 
 interface WorkflowListEntry {
@@ -51,6 +52,19 @@ export function WorkflowBrowserView({
 
   useEffect(() => {
     setDefaultDir(getWorkflowsDirectory());
+  }, []);
+
+  // fork-only: recent projects, from the save registry Node Banana already keeps (any folder)
+  const [recent, setRecent] = useState<WorkflowListEntry[]>([]);
+  useEffect(() => {
+    const seen = new Set<string>();
+    const list = Object.values(loadSaveConfigs())
+      .filter((c) => c.directoryPath && c.lastSavedAt)
+      .sort((a, b) => (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0))
+      .filter((c) => (seen.has(c.directoryPath) ? false : (seen.add(c.directoryPath), true)))
+      .slice(0, 8)
+      .map((c) => ({ name: c.name || dirBasename(c.directoryPath), directoryPath: c.directoryPath, relativePath: c.directoryPath, lastModified: c.lastSavedAt as number }));
+    setRecent(list);
   }, []);
 
   const fetchWorkflows = useCallback(async (dirPath: string) => {
@@ -162,6 +176,67 @@ export function WorkflowBrowserView({
     [onWorkflowLoaded, onClose]
   );
 
+  // fork-only: one row, used by the folder list and the recent list
+  const renderRow = (entry: WorkflowListEntry) => {
+              const isActive = loadingWorkflow === entry.directoryPath;
+              return (
+                <button
+                  key={entry.directoryPath}
+                  onClick={() => handleSelectWorkflow(entry)}
+                  disabled={loadingWorkflow !== null}
+                  className={`
+                    group text-left px-3 py-2.5 rounded-lg transition-all duration-100
+                    disabled:opacity-50
+                    ${isActive
+                      ? "bg-neutral-700/60 border border-neutral-600"
+                      : "border border-transparent hover:bg-neutral-700/30 hover:border-neutral-700/50"
+                    }
+                  `}
+                >
+                  <div className="flex items-center gap-3">
+                    {/* Folder icon */}
+                    <div className={`
+                      w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 transition-colors
+                      ${isActive ? "bg-blue-500/20" : "bg-neutral-700/50 group-hover:bg-neutral-700"}
+                    `}>
+                      {isActive ? (
+                        <div className="w-3.5 h-3.5 border-2 border-blue-400/40 border-t-blue-400 rounded-full animate-spin" />
+                      ) : (
+                        <svg
+                          className="w-4 h-4 text-neutral-400 group-hover:text-neutral-300 transition-colors"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={1.5}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z"
+                          />
+                        </svg>
+                      )}
+                    </div>
+
+                    {/* Name + folder name */}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-neutral-200 group-hover:text-neutral-100 transition-colors truncate">
+                        {entry.name}
+                      </div>
+                      <div className="text-[11px] text-neutral-600 truncate">
+                        {entry.relativePath || dirBasename(entry.directoryPath)}
+                      </div>
+                    </div>
+
+                    {/* Timestamp */}
+                    <span className="text-[11px] text-neutral-600 tabular-nums flex-shrink-0">
+                      {formatRelativeTime(entry.lastModified)}
+                    </span>
+                  </div>
+                </button>
+              );
+  };
+
   // State A: No default directory configured
   if (defaultDir === null) {
     return (
@@ -234,6 +309,15 @@ export function WorkflowBrowserView({
 
       {/* Workflow list */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-2">
+        {recent.length > 0 && (
+          <div className="mb-2 pb-2 border-b border-neutral-700/50">
+            <div className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">Recent</div>
+            <div className="flex flex-col gap-0.5">{recent.map((entry) => renderRow(entry))}</div>
+          </div>
+        )}
+        {recent.length > 0 && (
+          <div className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">In this folder</div>
+        )}
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <div className="w-5 h-5 border-2 border-neutral-600 border-t-neutral-300 rounded-full animate-spin" />
@@ -260,65 +344,7 @@ export function WorkflowBrowserView({
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
-            {workflows.map((entry) => {
-              const isActive = loadingWorkflow === entry.directoryPath;
-              return (
-                <button
-                  key={entry.directoryPath}
-                  onClick={() => handleSelectWorkflow(entry)}
-                  disabled={loadingWorkflow !== null}
-                  className={`
-                    group text-left px-3 py-2.5 rounded-lg transition-all duration-100
-                    disabled:opacity-50
-                    ${isActive
-                      ? "bg-neutral-700/60 border border-neutral-600"
-                      : "border border-transparent hover:bg-neutral-700/30 hover:border-neutral-700/50"
-                    }
-                  `}
-                >
-                  <div className="flex items-center gap-3">
-                    {/* Folder icon */}
-                    <div className={`
-                      w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 transition-colors
-                      ${isActive ? "bg-blue-500/20" : "bg-neutral-700/50 group-hover:bg-neutral-700"}
-                    `}>
-                      {isActive ? (
-                        <div className="w-3.5 h-3.5 border-2 border-blue-400/40 border-t-blue-400 rounded-full animate-spin" />
-                      ) : (
-                        <svg
-                          className="w-4 h-4 text-neutral-400 group-hover:text-neutral-300 transition-colors"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={1.5}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z"
-                          />
-                        </svg>
-                      )}
-                    </div>
-
-                    {/* Name + folder name */}
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-neutral-200 group-hover:text-neutral-100 transition-colors truncate">
-                        {entry.name}
-                      </div>
-                      <div className="text-[11px] text-neutral-600 truncate">
-                        {entry.relativePath || dirBasename(entry.directoryPath)}
-                      </div>
-                    </div>
-
-                    {/* Timestamp */}
-                    <span className="text-[11px] text-neutral-600 tabular-nums flex-shrink-0">
-                      {formatRelativeTime(entry.lastModified)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+            {workflows.map((entry) => renderRow(entry))}
           </div>
         )}
 

@@ -557,6 +557,35 @@ async function externalizeNodeMedia(
       break;
     }
 
+    case "script": { // fork-only: claude-canvas
+      // Script results are derived from the inputs and free to run again. Kept inline they
+      // grew a project file to 311 MB (full-size paste-backs, 30 Nov 2026).
+      const d = data as import("@/types").ScriptNodeData;
+      newData = { ...d, outputImage: null, outputImages: [], status: "idle" };
+      break;
+    }
+
+    case "cropBox": { // fork-only: claude-canvas
+      // The crop is made again from the input when the project opens; keep box and mode.
+      const d = data as import("@/types").CropBoxNodeData;
+      newData = { ...d, sourceImage: null, outputImage: null, status: "idle" };
+      break;
+    }
+
+    case "pasteBack": { // fork-only: claude-canvas
+      const d = data as import("@/types").PasteBackNodeData;
+      newData = { ...d, outputImage: null, status: "idle" };
+      break;
+    }
+
+    case "maskChanges": { // fork-only: claude-canvas
+      // Everything but the painting is derived from the inputs and found again on a run;
+      // the painting is small (mask resolution, flat colours) and stays inline.
+      const d = data as import("@/types").MaskChangesNodeData;
+      newData = { ...d, autoMask: null, matched: null, original: null, outputImage: null, status: "idle" };
+      break;
+    }
+
     case "removeBackground": {
       const d = data as import("@/types").RemoveBackgroundNodeData;
       // Clear output image (derived from input image)

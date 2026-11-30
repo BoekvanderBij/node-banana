@@ -70,13 +70,15 @@ export function NodeSearchMenu({ position, onSelect, onClose }: NodeSearchMenuPr
 
   // Close when clicking outside the menu.
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    // fork-only: capture phase. React Flow's pan handler stops mousedown on the canvas, so a
+    // bubbling listener never heard a click on the canvas and the menu could not be closed.
+    document.addEventListener("pointerdown", handleClickOutside, true);
+    return () => document.removeEventListener("pointerdown", handleClickOutside, true);
   }, [onClose]);
 
   // Keep wheel scrolling contained to the menu. React Flow's wheel handler runs

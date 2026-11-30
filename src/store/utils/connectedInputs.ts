@@ -22,6 +22,10 @@ import {
   VideoFrameGrabNodeData,
   RemoveBackgroundNodeData,
   ImageResizeNodeData,
+  ScriptNodeData,
+  MaskChangesNodeData,
+  CropBoxNodeData,
+  PasteBackNodeData,
   GifEncoderNodeData,
   PromptNodeData,
   ArrayNodeData,
@@ -123,6 +127,17 @@ export function getSourceOutput(
     return { type: "image", value: (sourceNode.data as VideoFrameGrabNodeData).outputImage };
   } else if (sourceNode.type === "removeBackground") {
     return { type: "image", value: (sourceNode.data as RemoveBackgroundNodeData).outputImage };
+  } else if (sourceNode.type === "script") {
+    return { type: "image", value: (sourceNode.data as ScriptNodeData).outputImage };
+  } else if (sourceNode.type === "maskChanges") { // fork-only: claude-canvas
+    return { type: "image", value: (sourceNode.data as MaskChangesNodeData).outputImage };
+  } else if (sourceNode.type === "cropBox") { // fork-only: claude-canvas — three outputs by handle
+    const cd = sourceNode.data as CropBoxNodeData;
+    if (sourceHandle === "text-box") return { type: "text", value: cd.boxText };
+    if (sourceHandle === "image-original") return { type: "image", value: cd.sourceImage };
+    return { type: "image", value: cd.outputImage };
+  } else if (sourceNode.type === "pasteBack") { // fork-only: claude-canvas
+    return { type: "image", value: (sourceNode.data as PasteBackNodeData).outputImage };
   } else if (sourceNode.type === "imageResize") {
     return { type: "image", value: (sourceNode.data as ImageResizeNodeData).outputImage };
   } else if (sourceNode.type === "gifEncoder") {

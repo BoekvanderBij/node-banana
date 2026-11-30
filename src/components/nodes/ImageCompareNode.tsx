@@ -9,6 +9,8 @@ import {
 import { BaseNode } from "./BaseNode";
 import { useWorkflowStore } from "@/store/workflowStore";
 import { ImageCompareNodeData } from "@/types";
+import { getSourceOutput } from "@/store/utils/connectedInputs"; // fork-only
+import { useImageSize } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type ImageCompareNodeType = Node<ImageCompareNodeData, "imageCompare">;
 
@@ -39,18 +41,10 @@ export function ImageCompareNode({
       const sourceNode = nodes.find((n) => n.id === edge.source);
       if (!sourceNode) return;
 
-      let image: string | null = null;
-
-      // Extract image from different node types
-      if (sourceNode.type === "imageInput") {
-        image = (sourceNode.data as any).image;
-      } else if (sourceNode.type === "annotation") {
-        image = (sourceNode.data as any).outputImage;
-      } else if (sourceNode.type === "nanoBanana") {
-        image = (sourceNode.data as any).outputImage;
-      } else if (sourceNode.type === "removeBackground") {
-        image = (sourceNode.data as any).outputImage;
-      }
+      // fork-only: the shared rule for what an edge carries, so every image output works here
+      // (Script, Mask to changes, Crop, Paste back, Image Resize...), not only four node types.
+      const out = getSourceOutput(sourceNode, edge.sourceHandle, edge.data as Record<string, unknown> | undefined);
+      const image: string | null = out.type === "image" ? out.value : null;
 
       if (image) {
         connectedImages.push(image);
@@ -62,6 +56,8 @@ export function ImageCompareNode({
 
   const imageA = displayImages[0] || nodeData.imageA || null;
   const imageB = displayImages[1] || nodeData.imageB || null;
+  const sizeA = useImageSize(imageA); // fork-only
+  const sizeB = useImageSize(imageB);
 
   return (
     <BaseNode
@@ -121,10 +117,10 @@ export function ImageCompareNode({
           />
           {/* Corner labels */}
           <div className="absolute top-2 left-2 bg-black/50 text-white text-[10px] font-medium px-2 py-1 rounded pointer-events-none">
-            A
+            A{sizeA ? <span className="font-mono font-normal text-neutral-300"> · {sizeA}</span> : null}
           </div>
           <div className="absolute top-2 right-2 bg-black/50 text-white text-[10px] font-medium px-2 py-1 rounded pointer-events-none">
-            B
+            B{sizeB ? <span className="font-mono font-normal text-neutral-300"> · {sizeB}</span> : null}
           </div>
         </div>
       ) : (

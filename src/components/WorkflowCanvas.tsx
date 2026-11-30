@@ -46,6 +46,10 @@ import {
   VideoFrameGrabNode,
   RemoveBackgroundNode,
   ImageResizeNode,
+  ScriptNode,
+  MaskChangesNode,
+  CropBoxNode,
+  PasteBackNode,
   GifEncoderNode,
   RouterNode,
   SwitchNode,
@@ -58,6 +62,7 @@ const GLBViewerNode = dynamic(() => import("./nodes/GLBViewerNode").then(mod => 
 import { EditableEdge, ReferenceEdge, SharedEdgeGradients } from "./edges";
 import { ConnectionDropMenu, MenuAction } from "./ConnectionDropMenu";
 import { NodeSearchMenu } from "./NodeSearchMenu";
+import { altDragStart, altDragStop } from "@/claude-canvas/altDragCopy"; // fork-only
 import { MultiSelectToolbar } from "./MultiSelectToolbar";
 import { EdgeToolbar } from "./EdgeToolbar";
 import { GlobalImageHistory } from "./GlobalImageHistory";
@@ -118,6 +123,10 @@ const rawNodeTypes: NodeTypes = {
   videoFrameGrab: VideoFrameGrabNode,
   removeBackground: RemoveBackgroundNode,
   imageResize: ImageResizeNode,
+  script: ScriptNode,
+  maskChanges: MaskChangesNode, // fork-only: claude-canvas
+  cropBox: CropBoxNode, // fork-only: claude-canvas
+  pasteBack: PasteBackNode, // fork-only: claude-canvas
   gifEncoder: GifEncoderNode,
   router: RouterNode,
   switch: SwitchNode,
@@ -199,6 +208,10 @@ function getMiniMapNodeColor(node: Node): string {
     case "videoFrameGrab": return "#38bdf8";
     case "removeBackground": return "#2dd4bf";
     case "imageResize": return "#0d9488";
+    case "script": return "#DDF247";
+    case "maskChanges": return "#ef4444"; // fork-only: claude-canvas
+    case "cropBox": return "#DDF247"; // fork-only: claude-canvas
+    case "pasteBack": return "#a3e635"; // fork-only: claude-canvas
     case "gifEncoder": return "#f472b6";
     case "router": return "#6b7280";
     case "switch": return "#8b5cf6";
@@ -311,6 +324,14 @@ const getNodeHandles = (nodeType: string): { inputs: string[]; outputs: string[]
     case "removeBackground":
     case "imageResize":
       return { inputs: ["image"], outputs: ["image"] };
+    case "script":
+      return { inputs: ["image", "text"], outputs: ["image"] };
+    case "maskChanges": // fork-only: claude-canvas
+      return { inputs: ["image"], outputs: ["image"] };
+    case "cropBox": // fork-only: claude-canvas
+      return { inputs: ["image"], outputs: ["image", "text"] };
+    case "pasteBack": // fork-only: claude-canvas
+      return { inputs: ["image", "text"], outputs: ["image"] };
     case "gifEncoder":
       return { inputs: ["image"], outputs: ["image"] };
     case "router":
@@ -555,6 +576,10 @@ export function WorkflowCanvas() {
     videoFrameGrab: 'Frame Grab',
     removeBackground: 'Remove Background',
     imageResize: 'Image Resize',
+    script: 'Script',
+    maskChanges: 'Mask to changes', // fork-only: claude-canvas
+    cropBox: 'Crop', // fork-only: claude-canvas
+    pasteBack: 'Paste back', // fork-only: claude-canvas
     gifEncoder: 'GIF Encoder',
     router: 'Router',
     switch: 'Switch',
@@ -1452,7 +1477,7 @@ export function WorkflowCanvas() {
           }
         } else if (nodeType === "nanoBanana" || nodeType === "generateVideo") {
           targetHandleId = "image";
-        } else if (nodeType === "imageResize") {
+        } else if (nodeType === "imageResize" || nodeType === "script" || nodeType === "maskChanges") { // fork-only: maskChanges
           targetHandleId = "image";
           sourceHandleIdForNewNode = "image";
         } else if (nodeType === "gifEncoder") {
@@ -2295,8 +2320,8 @@ export function WorkflowCanvas() {
         onConnectEnd={handleConnectEnd}
         onMoveStart={() => { isPanningRef.current = true; setHoveredNodeId(null); document.documentElement.classList.add("canvas-interacting"); if (reactFlowWrapper.current) setCanvasPanningClass(true, reactFlowWrapper.current); }}
         onMoveEnd={() => { isPanningRef.current = false; document.documentElement.classList.remove("canvas-interacting"); if (reactFlowWrapper.current) setCanvasPanningClass(false, reactFlowWrapper.current); }}
-        onNodeDragStart={() => { isDraggingNodeRef.current = true; document.documentElement.classList.add("canvas-interacting"); }}
-        onNodeDragStop={(event, node) => { isDraggingNodeRef.current = false; document.documentElement.classList.remove("canvas-interacting"); handleNodeDragStop(event, node); }}
+        onNodeDragStart={(event, _node, dragged) => { isDraggingNodeRef.current = true; document.documentElement.classList.add("canvas-interacting"); altDragStart(event, dragged); /* fork-only */ }}
+        onNodeDragStop={(event, node, dragged) => { isDraggingNodeRef.current = false; document.documentElement.classList.remove("canvas-interacting"); if (altDragStop(dragged)) return; /* fork-only: Alt-drag copies */ handleNodeDragStop(event, node); }}
         onSelectionChange={handleSelectionChange}
         onDoubleClick={handlePaneDoubleClick}
         onPaneContextMenu={handlePaneContextMenu}
@@ -2337,7 +2362,9 @@ export function WorkflowCanvas() {
         zoomOnPinch={tutorialActive ? false : !isModalOpen}
         zoomOnDoubleClick={false}
         minZoom={0.1}
-        maxZoom={4}
+        snapToGrid // fork-only: nodes snap to the 20 px background grid
+        snapGrid={[20, 20]}
+        maxZoom={16} // fork-only: 16x so a node's full-resolution image can be inspected (upstream 4)
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
         panActivationKeyCode={
           tutorialActive

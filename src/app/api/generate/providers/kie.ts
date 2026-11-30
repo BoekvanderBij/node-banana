@@ -5,6 +5,7 @@
  * Supports standard createTask endpoint and Veo-specific endpoints.
  */
 
+import { compressForUpload } from "@/claude-canvas/compressUpload"; // fork-only
 import { GenerationInput, GenerationOutput } from "@/lib/providers/types";
 import { validateMediaUrl } from "@/utils/urlValidation";
 
@@ -34,6 +35,118 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         resolution: "1K",
       };
 
+    // GPT Image 2.6 (Flare and Sunburst) — resolution AND quality, plus complexity.
+    // 'auto' aspect is fine at every resolution on 2.6 (Kie maps it to 1:1 sizes).
+    case "gpt-image-2-6/flare-text-to-image":
+    case "gpt-image-2-6/flare-image-to-image":
+    case "gpt-image-2-6/sunburst-text-to-image":
+    case "gpt-image-2-6/sunburst-image-to-image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "1K",
+        quality: "medium",
+        output_format: "png",
+      };
+
+    case "kling-4-0/image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2k",
+      };
+
+    case "minimax-h3/text-to-image":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2K",
+        output_format: "png",
+      };
+
+    case "minimax-h3/image-edit":
+      return {
+        aspect_ratio: "auto",
+        resolution: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-5-text-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-5-image-to-image":
+      return {
+        aspect_ratio: "auto",
+        size: "2K",
+        output_format: "png",
+      };
+
+    case "seedream/5-flash-text-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "1K",
+        output_format: "png",
+      };
+
+    case "seedream/5-flash-image-to-image":
+      return {
+        aspect_ratio: "1:1",
+        size: "1K",
+        output_format: "png",
+      };
+
+    case "grok-imagine-image-2-0/text-to-image":
+      return {
+        aspect_ratio: "1:1",
+      };
+
+    case "grok-imagine-image-2-0/image-edit":
+      return {
+        aspect_ratio: "auto",
+      };
+
+    case "qwen3/text-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/image-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/pro-text-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "qwen3/pro-image-to-image":
+      return {
+        image_size: "16:9",
+        resolution: "1K",
+        output_format: "png",
+      };
+
+    case "kie/image-upscale":
+      return {
+        upscale_factor: "2",
+      };
+
+    case "topaz/image-upscale":
+      return {
+        upscale_factor: "2",
+      };
+
+    case "recraft/crisp-upscale":
+      return {};
+
     // Z-Image model
     case "z-image":
       return {
@@ -48,8 +161,9 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         quality: "basic",
       };
 
-    // Nano Banana 2 (Kie)
+    // Nano Banana 2 and 2.1 (Kie) — same parameters
     case "nano-banana-2":
+    case "nano-banana-2-1":
       return {
         aspect_ratio: "auto",
         resolution: "1K",
@@ -204,6 +318,14 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
         resolution: "1080p",
       };
 
+    // fork-only: Kling 4.0, MiniMax H3, Wan 3.0 (Kie docs 30 Nov 2026)
+    case "kling-4.0/keyframe-to-video":
+      return { duration: 6, resolution: "720p" };
+    case "minimax-h3/image-to-video":
+      return { duration: 6, resolution: "768P" };
+    case "wan/3-0-video":
+      return { duration: 6, resolution: "720P", audio: false };
+
     // Topaz video upscale
     case "topaz/video-upscale":
       return {
@@ -245,10 +367,15 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
 export function getKieImageInputKey(modelId: string): string {
   // Model-specific parameter names
   if (modelId === "nano-banana-2") return "image_input";
+  if (modelId === "nano-banana-2-1") return "image_input";
+  if (modelId === "kie/image-upscale") return "image_url";
+  if (modelId === "topaz/image-upscale") return "image_url";
+  if (modelId === "recraft/crisp-upscale") return "image";
   if (modelId === "nano-banana-pro") return "image_input";
   if (modelId === "seedream/4.5-edit") return "image_urls";
   if (modelId === "gpt-image/1.5-image-to-image") return "input_urls";
   if (modelId === "gpt-image-2-image-to-image") return "input_urls";
+  if (modelId.startsWith("gpt-image-2-6/") && modelId.endsWith("image-to-image")) return "input_urls";
   // Flux-2 I2I models use input_urls
   if (modelId === "flux-2/pro-image-to-image" || modelId === "flux-2/flex-image-to-image") return "input_urls";
   // Wan 2.7 Image uses input_urls
@@ -263,6 +390,8 @@ export function getKieImageInputKey(modelId: string): string {
   if (modelId === "kling-2.6/motion-control") return "input_urls";
   // Wan 2.7 I2V uses first_frame_url (singular)
   if (modelId === "wan/2-7-image-to-video") return "first_frame_url";
+  // fork-only
+  if (modelId === "kling-4.0/keyframe-to-video" || modelId === "minimax-h3/image-to-video" || modelId === "wan/3-0-video") return "first_frame_url";
   // Topaz video upscale uses video_url (singular)
   if (modelId === "topaz/video-upscale") return "video_url";
   // Veo 3 models use imageUrls
@@ -337,16 +466,26 @@ export async function uploadMediaToKie(
   }
 
   // Convert base64 to binary to detect actual type
-  const binaryData = Buffer.from(mediaData, "base64");
+  let binaryData: Buffer = Buffer.from(mediaData, "base64");
+
+  // Detect actual media type from magic bytes, falling back to declared MIME type
+  const detected = detectMediaType(binaryData, declaredMimeType);
+  let mimeType = detected.mimeType;
+  let ext = detected.ext;
+
+  // fork-only: images are made smaller before they go out (a lossless crop can be 25 MB)
+  const shrunk = await compressForUpload(binaryData, mimeType, ext);
+  if (shrunk.note) {
+    console.log(`[API:${requestId}] Compressed for upload: ${shrunk.note}`);
+    binaryData = shrunk.buffer;
+    mimeType = shrunk.mimeType;
+    ext = shrunk.ext;
+    mediaData = binaryData.toString("base64");
+  }
 
   if (binaryData.length > MAX_UPLOAD_SIZE) {
     throw new Error(`[API:${requestId}] File too large to upload (${(binaryData.length / (1024 * 1024)).toFixed(1)}MB, max ${MAX_UPLOAD_SIZE / (1024 * 1024)}MB)`);
   }
-
-  // Detect actual media type from magic bytes, falling back to declared MIME type
-  const detected = detectMediaType(binaryData, declaredMimeType);
-  const mimeType = detected.mimeType;
-  const ext = detected.ext;
 
   const filename = `upload_${Date.now()}.${ext}`;
   const uploadPath = mimeType.startsWith("video/") ? "videos" : mimeType.startsWith("audio/") ? "audio" : "images";
@@ -403,6 +542,8 @@ export const uploadImageToKie = uploadMediaToKie;
 function getKieApiModelId(modelId: string): string {
   if (modelId.startsWith("bytedance/seedance-2/")) return "bytedance/seedance-2";
   if (modelId.startsWith("bytedance/seedance-2-fast/")) return "bytedance/seedance-2-fast";
+  // fork-only: Kie names both Kling 3.0 variants "kling-3.0/video" (docs.kie.ai/market/kling/kling-3-0)
+  if (modelId.startsWith("kling-3.0/video/")) return "kling-3.0/video";
   return modelId;
 }
 
@@ -444,8 +585,9 @@ export async function submitKieTask(
   if (modelId.startsWith("gpt-image/1.5") || modelId.startsWith("gpt-image-2")) {
     delete inputParams.size;
   }
-  // GPT Image 2 has no 'quality' parameter; drop it if a node carried it over
-  if (modelId.startsWith("gpt-image-2")) {
+  // GPT Image 2 has no 'quality' parameter; drop it if a node carried it over.
+  // Exact ids: "gpt-image-2-6/..." also starts with "gpt-image-2" and DOES take quality.
+  if (modelId === "gpt-image-2-text-to-image" || modelId === "gpt-image-2-image-to-image") {
     delete inputParams.quality;
   }
 
@@ -510,6 +652,15 @@ export async function submitKieTask(
     } else {
       inputParams[imageKey] = imageUrls;
     }
+  }
+
+  // Image upscalers take only an image: drop a prompt a node may carry
+  if (modelId === "kie/image-upscale" || modelId === "topaz/image-upscale" || modelId === "recraft/crisp-upscale") {
+    delete inputParams.prompt;
+  }
+  // Recraft's "image" is a single URL, not an array
+  if (modelId === "recraft/crisp-upscale" && Array.isArray(inputParams.image)) {
+    inputParams.image = inputParams.image[0];
   }
 
   // Veo 3 models use a different API endpoint and request format

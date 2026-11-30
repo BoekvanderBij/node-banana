@@ -4,7 +4,7 @@ import { useCallback, useState, useMemo, useEffect, useRef } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
 import { useCommentNavigation } from "@/hooks/useCommentNavigation";
-import { useWorkflowStore } from "@/store/workflowStore";
+import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { OutputNodeData } from "@/types";
 import { useVideoBlobUrl } from "@/hooks/useVideoBlobUrl";
 import { useVideoAutoplay } from "@/hooks/useVideoAutoplay";
@@ -12,6 +12,7 @@ import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { downloadMedia, MediaType } from "@/utils/downloadMedia";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type OutputNodeType = Node<OutputNodeData, "output">;
 
@@ -23,7 +24,7 @@ export function OutputNode({ id, data, selected }: NodeProps<OutputNodeType>) {
   const connectedEdgeCount = useWorkflowStore(
     (state) => state.edges.filter((edge) => edge.target === id).length
   );
-  const isRunning = useWorkflowStore((state) => state.isRunning);
+  const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
   const showLabels = useShowHandleLabels(selected);
   const [showLightbox, setShowLightbox] = useState(false);
   const previousEdgeCountRef = useRef<number | null>(null);
@@ -155,6 +156,7 @@ export function OutputNode({ id, data, selected }: NodeProps<OutputNodeType>) {
                     className="w-full h-full object-cover"
                   />
                 )}
+                {!isVideo && <ImageSizeBadge src={contentSrc} />}
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center pointer-events-none">
                   <span className="text-[10px] font-medium text-white opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 px-2 py-1 rounded">
                     View full size
