@@ -3,6 +3,8 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { logger } from "@/utils/logger";
 import { validateWorkflowPath } from "@/utils/pathValidation";
+import { isMediaLink } from "@/utils/mediaLink";
+import { MediaLinkError, readMediaLink } from "@/lib/server/resolveMediaLinks";
 
 export const maxDuration = 300; // 5 minute timeout for large image operations
 
@@ -145,14 +147,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Extract MIME type and determine file extension
-    const { extension } = getMimeAndExtension(imageData);
+    // fork-only (media links): an id made from the content names the same bytes every time, so
+    // a file already there is not written again.
+    if (body.ifMissing === true) {
+      const existing = (await fs.readdir(targetFolder)).find((n) => n.startsWith(`${safeImageId}.`));
+      if (existing) {
+        return NextResponse.json({ success: true, imageId, filePath: path.join(targetFolder, existing), existed: true });
+      }
+    }
+
+    // fork-only (media links): a /api/media link is copied from the file it names, no base64.
+    let extension: string;
+    let buffer: Buffer;
+    if (isMediaLink(imageData)) {
+      let linked: Awaited<ReturnType<typeof readMediaLink>>;
+      try {
+        linked = await readMediaLink(imageData);
+      } catch (e) {
+        const status = e instanceof MediaLinkError ? e.status : 500;
+        return NextResponse.json({ success: false, error: e instanceof Error ? e.message : "Media link failed" }, { status });
+      }
+      extension = linked.media.ext === "jpeg" ? "jpg" : linked.media.ext;
+      buffer = linked.buffer;
+    } else {
+      // Extract MIME type and determine file extension
+      extension = getMimeAndExtension(imageData).extension;
+      // Extract base64 data and convert to buffer
+      const base64Data = imageData.replace(/^data:image\/\w+;base64,/, "");
+      buffer = Buffer.from(base64Data, "base64");
+    }
     const filename = `${safeImageId}.${extension}`;
     const filePath = path.join(targetFolder, filename);
-
-    // Extract base64 data and convert to buffer
-    const base64Data = imageData.replace(/^data:image\/\w+;base64,/, "");
-    const buffer = Buffer.from(base64Data, "base64");
 
     // Write the image file
     await fs.writeFile(filePath, buffer);

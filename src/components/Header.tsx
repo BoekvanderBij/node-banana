@@ -66,6 +66,7 @@ export function Header() {
     saveDirectoryPath,
     hasUnsavedChanges,
     lastSavedAt,
+    lastSaveError,
     isSaving,
     setWorkflowMetadata,
     saveToFile,
@@ -81,6 +82,7 @@ export function Header() {
     saveDirectoryPath: state.saveDirectoryPath,
     hasUnsavedChanges: state.hasUnsavedChanges,
     lastSavedAt: state.lastSavedAt,
+    lastSaveError: state.lastSaveError,
     isSaving: state.isSaving,
     setWorkflowMetadata: state.setWorkflowMetadata,
     saveToFile: state.saveToFile,
@@ -231,6 +233,18 @@ export function Header() {
                 <span className="text-sm text-neutral-300">{workflowName}</span>
                 <span className="text-neutral-600">|</span>
                 <CostIndicator />
+
+                {/* fork-only (20 Dec 2026): stays until a save works, so a failing save cannot go unnoticed */}
+                {lastSaveError && (
+                  <button
+                    onClick={() => saveToFile()}
+                    disabled={isSaving}
+                    className="ml-2 px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-500 rounded disabled:opacity-50"
+                    title={`The last save failed while ${lastSaveError}. Your changes are only in this tab. Click to try again.`}
+                  >
+                    {isSaving ? "Saving..." : "Not saved: save failed. Retry"}
+                  </button>
+                )}
 
                 {/* File operations group */}
                 <div className="flex items-center gap-0.5 ml-2 pl-2 border-l border-neutral-700/50">

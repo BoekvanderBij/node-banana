@@ -378,6 +378,24 @@ const KIE_MODELS: ProviderModel[] = [
     coverImage: undefined,
     pageUrl: "https://docs.kie.ai/market/google/nanobanana-2-1",
   },
+  { // fork-only: Nano Banana 3 (released 8 Dec 2026)
+    id: "nano-banana-3",
+    name: "Nano Banana 3 (Kie)",
+    description: "Google Nano Banana 3 via Kie.ai. Text-to-image and image-to-image with up to 14 input images (10 objects, 4 characters), 1K to 8K, transparent background option.",
+    provider: "kie",
+    capabilities: ["text-to-image", "image-to-image"],
+    coverImage: undefined,
+    pageUrl: "https://docs.kie.ai/market/google/nano-banana-3",
+  },
+  { // fork-only: NB3 layer decomposition; every layer lands in the node's history (generate node carousel)
+    id: "nano-banana-3-layer-decomposition",
+    name: "Nano Banana 3 Layers (Kie)",
+    description: "Splits one image into layers: a background with the elements removed plus one transparent PNG per element, each in its original place. The prompt names what goes on its own layer. Billed per layer.",
+    provider: "kie",
+    capabilities: ["image-to-image"],
+    coverImage: undefined,
+    pageUrl: "https://docs.kie.ai/market/google/nano-banana-3-layer-decomposition",
+  },
   {
     id: "google/imagen4",
     name: "Imagen 4",
@@ -644,6 +662,16 @@ const KIE_MODELS: ProviderModel[] = [
     capabilities: ["image-to-video"],
     coverImage: undefined,
     pageUrl: "https://docs.kie.ai/market/minimax-h3/image-to-video",
+  },
+  {
+    // fork-only (13 Dec 2026): Alibaba HappyHorse 1.1, Kie docs market/happyhorse-1-1/image-to-video
+    id: "happyhorse-1-1/image-to-video",
+    name: "HappyHorse 1.1 I2V",
+    description: "Alibaba HappyHorse 1.1 from a first frame via Kie.ai. 3-15 s, 720p or 1080p, keeps the image's aspect ratio.",
+    provider: "kie",
+    capabilities: ["image-to-video"],
+    coverImage: undefined,
+    pageUrl: "https://kie.ai/happyhorse-1-1",
   },
   {
     id: "wan/3-0-video",

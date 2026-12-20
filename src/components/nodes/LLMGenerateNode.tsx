@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageSlotHandles, useImageSlots, promptTop } from "@/claude-canvas/ImageSlotHandles"; // fork-only
 import { useCallback, useEffect, useState } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
@@ -45,6 +46,7 @@ export function LLMGenerateNode({ id, data, selected }: NodeProps<LLMGenerateNod
   const regenerateNode = useWorkflowStore((state) => state.regenerateNode);
   const isRunning = useWorkflowStore((state) => nodeBusy(state, id)) /* fork-only: per node */;
   const showLabels = useShowHandleLabels(selected);
+  const slotRows = useImageSlots(id, "llmGenerate").length; // fork-only: numbered image inputs
 
   // Inline parameters infrastructure
   const { inlineParametersEnabled } = useInlineParameters();
@@ -269,23 +271,16 @@ export function LLMGenerateNode({ id, data, selected }: NodeProps<LLMGenerateNod
       ) : undefined}
     >
       {/* Image input - optional */}
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="image"
-        style={{ top: "35%" }}
-        data-handletype="image"
-      />
-      <HandleLabel label="Image" side="target" color="var(--handle-color-image)" top="calc(35% - 18px)" visible={showLabels} />
+      <ImageSlotHandles nodeId={id} nodeType="llmGenerate" top="35%" />{/* fork-only: numbered image inputs */}
       {/* Text input */}
       <Handle
         type="target"
         position={Position.Left}
         id="text"
-        style={{ top: "65%" }}
+        style={{ top: promptTop("35%", slotRows, "65%") }}
         data-handletype="text"
       />
-      <HandleLabel label="Prompt" side="target" color="var(--handle-color-text)" top="calc(65% - 18px)" visible={showLabels} />
+      <HandleLabel label="Prompt" side="target" color="var(--handle-color-text)" top={`calc(${promptTop("35%", slotRows, "65%")} - 18px)`} visible={showLabels} />
       {/* Text output */}
       <Handle
         type="source"

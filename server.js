@@ -4,6 +4,7 @@
 
 const { createServer } = require('http');
 const next = require('next');
+const { listenLocal } = require('./claude-canvas/listenLocal'); // fork-only: answer only on this computer
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = 'localhost';
@@ -21,8 +22,8 @@ app.prepare().then(() => {
   server.requestTimeout = 600000; // 10 minutes
   server.headersTimeout = 610000; // Slightly longer than requestTimeout
 
-  server.listen(port, () => {
-    console.log(`> Ready on http://${hostname}:${port}`);
+  listenLocal(server, port, (hosts) => {
+    console.log(`> Ready on http://${hostname}:${port} (listening on ${hosts.join(' and ')} only)`);
     console.log(`> Server timeout set to ${server.requestTimeout / 1000 / 60} minutes`);
   });
 });

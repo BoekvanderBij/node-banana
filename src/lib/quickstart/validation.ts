@@ -72,11 +72,15 @@ const DEFAULT_DIMENSIONS: Record<NodeType, { width: number; height: number }> = 
   maskChanges: { width: 420, height: 600 }, // fork-only: claude-canvas
   cropBox: { width: 440, height: 480 }, // fork-only: claude-canvas
   pasteBack: { width: 340, height: 400 }, // fork-only: claude-canvas
+  note: { width: 260, height: 260 }, // fork-only: claude-canvas
+  pagePreview: { width: 960, height: 1200 }, // fork-only: claude-canvas
   gifEncoder: { width: 480, height: 380 },
   router: { width: 200, height: 80 },
   switch: { width: 220, height: 120 },
   conditionalSwitch: { width: 260, height: 180 },
   glbViewer: { width: 360, height: 380 },
+  sceneCamera: { width: 640, height: 620 }, // fork-only: 3D camera node
+  photocraftLink: { width: 340, height: 420 }, // fork-only: PhotoCraft live link
   comfyApp: { width: 320, height: 340 },
 };
 
@@ -449,6 +453,10 @@ function createDefaultNodeData(type: NodeType): WorkflowNodeData {
       return { sourceImage: null, sourceWidth: null, sourceHeight: null, box: null, mode: "free", aspect: null, cut: false, outputImage: null, boxText: null, status: "idle", error: null };
     case "pasteBack": // fork-only: claude-canvas
       return { feather: 30, align: true, outputImage: null, info: null, status: "idle", error: null };
+    case "note": // fork-only: claude-canvas
+      return { text: "", color: "yellow" };
+    case "pagePreview": // fork-only: claude-canvas
+      return {};
     case "maskChanges": // fork-only: claude-canvas
       return { autoMask: null, matched: null, original: null, paint: null, feather: 15, light: 100, threshold: 35, method: "smart", showOverlay: true, outputImage: null, info: null, status: "idle", error: null };
     case "gifEncoder":
@@ -488,6 +496,17 @@ function createDefaultNodeData(type: NodeType): WorkflowNodeData {
         glbUrl: null,
         filename: null,
         capturedImage: null,
+      };
+    case "sceneCamera": // fork-only: 3D camera node
+      return {
+        blendPath: null, productCollections: ["BLIZZARD", "HOSE_AND_WINDOW_KIT"], sceneRef: null, sceneInfo: null,
+        camera: null, passes: [], previewImage: null, roomImage: null, productImage: null, unitImage: null,
+        renderKey: null, renderLogRef: null, jobId: null, progress: 0, message: null, status: "idle", error: null,
+      };
+    case "photocraftLink": // fork-only: PhotoCraft live link
+      return {
+        docPath: null, layerId: null, inputHash: null, inputSource: null, appliedInputHash: null, stamp: null,
+        outputImage: null, outputSize: null, linkStatus: null, message: null, window: null, status: "idle", error: null,
       };
     case "comfyApp":
       // Deliberately absent from VALID_NODE_TYPES: a Comfy app node is defined

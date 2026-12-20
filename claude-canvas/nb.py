@@ -18,9 +18,13 @@ Several tabs can be open, each on its own project. Name yours on every command w
   python nb.py stop
   python nb.py wait <id> [...] [--timeout 600] wait until these nodes are done
   python nb.py output <id> -o <file>          save a node's output image
-  python nb.py save                           save the project file now
+  python nb.py save                           save the project file now; fails loudly when the save fails
+  python nb.py verify                         save, then check the file on disk matches the canvas (before any reload)
+
+Every answer ends with a save_status result. When the last save failed it is ok:false, nb.py
+prints NOT SAVED on stderr and exits with code 3: stop and fix the save before anything else.
 """
-import argparse
+import argparse, tempfile
 import base64
 import json
 import os
@@ -36,6 +40,7 @@ import urllib.request
 
 BASE = os.environ.get("NB_URL", "http://localhost:3000")
 PROJECT = os.environ.get("NB_PROJECT") or None  # the tab to talk to; --project overrides
+NOT_SAVED = None  # set when the tab reports that its last save failed
 
 
 def call(method, path, body=None, timeout=130):
@@ -58,6 +63,11 @@ def ops(batch, timeout_ms=30000):
                timeout=timeout_ms / 1000 + 10)
     if out.get("warning"):
         print("warning: " + out["warning"], file=sys.stderr)
+    global NOT_SAVED
+    for r in out.get("results") or []:
+        if r.get("op") == "save_status" and not r.get("ok"):
+            NOT_SAVED = r.get("error")
+            print("NOT SAVED: " + str(NOT_SAVED), file=sys.stderr)
     return out
 
 
@@ -97,6 +107,53 @@ def save_output(res, path):
     return {"ok": True, "saved": os.path.abspath(path)}
 
 
+LAYOUT_OPS = {"add_node", "connect", "move_node", "layout", "group", "add_to_group", "resize", "normalize", "update_node"}
+
+
+def layout_check(batch, out):
+    """After a batch that places, wires or groups nodes: check every lane it touched (lint.py) and draw the canvas
+    overview, so a layout fault is in the answer of the batch that made it (Boek, 15 Dec 2026)."""
+    if not any(o.get("op") in LAYOUT_OPS for o in batch) or not isinstance(out, dict):
+        return
+    ids = set()
+    for o in batch:
+        for k in ("id", "from", "to"):
+            if isinstance(o.get(k), str):
+                ids.add(o[k])
+        for v in (o.get("ids") or []) + [n.get("id") for n in (o.get("nodes") or []) if isinstance(n, dict)]:
+            if isinstance(v, str):
+                ids.add(v)
+    for r in out.get("results") or []:
+        if r.get("op") == "add_node" and isinstance(r.get("result"), dict):
+            ids.add(r["result"].get("id"))
+    st = one("state")
+    if not isinstance(st, dict) or "nodes" not in st:
+        return
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import lint
+    keys = lint.lanes_of(st, ids)
+    report, bright = {}, set()
+    for key in sorted(keys):
+        if key.startswith("node:"):
+            report[key[5:]] = ["not in a lane: no lane code and no group"]
+            bright.add(key[5:])
+            continue
+        r = lint.check(st, key)
+        if r:
+            report[key] = r["problems"] or ["clean"]
+            bright |= {n["id"] for n in r["lane"]}
+    tag = "".join(c if c.isalnum() else "-" for c in (PROJECT or st.get("project") or "canvas"))
+    path = os.path.join(tempfile.gettempdir(), "nb-overview-%s.png" % tag)
+    try:
+        lint.overview(st, bright, path)
+    except Exception as e:  # the map is a help; the check above is the gate
+        path = "overview failed: %s" % e
+    out["layout"] = {"lanes": report, "overview": path}
+    bad = sum(1 for v in report.values() if v != ["clean"])
+    print(("LAYOUT: %d lane(s) not clean, see \"layout\" and look at %s" % (bad, path)) if bad
+          else "layout: clean (%s)" % ", ".join(sorted(report)), file=sys.stderr)
+
+
 class _Sub(argparse.ArgumentParser):
     """Every command also takes --project, before or after its own arguments."""
 
@@ -113,7 +170,7 @@ def main():
     sub.add_parser("status")
     sub.add_parser("state")
     s = sub.add_parser("node"); s.add_argument("id")
-    s = sub.add_parser("ops"); s.add_argument("json", nargs="?"); s.add_argument("-f", "--file"); s.add_argument("--timeout", type=int, default=30)
+    s = sub.add_parser("ops"); s.add_argument("json", nargs="?"); s.add_argument("-f", "--file"); s.add_argument("--timeout", type=int, default=30); s.add_argument("--no-layout-check", action="store_true")
     s = sub.add_parser("prompt"); s.add_argument("text"); s.add_argument("--x", type=float, default=0); s.add_argument("--y", type=float, default=0); s.add_argument("--title")
     s = sub.add_parser("model"); s.add_argument("id"); s.add_argument("modelId"); s.add_argument("--provider", default="kie"); s.add_argument("--param", action="append", default=[])
     s = sub.add_parser("connect"); s.add_argument("src"); s.add_argument("dst"); s.add_argument("--handle", default="image")
@@ -122,8 +179,9 @@ def main():
     s = sub.add_parser("run"); s.add_argument("ids", nargs="+"); s.add_argument("--yes", action="store_true")
     sub.add_parser("stop")
     s = sub.add_parser("wait"); s.add_argument("ids", nargs="+"); s.add_argument("--timeout", type=int, default=600)
-    s = sub.add_parser("output"); s.add_argument("id"); s.add_argument("-o", "--out", required=True)
+    s = sub.add_parser("output"); s.add_argument("id"); s.add_argument("-o", "--out", required=True); s.add_argument("--handle", help="one of several outputs, e.g. image-room on a 3D camera node")
     sub.add_parser("save")
+    sub.add_parser("verify")
     a = p.parse_args()
     PROJECT = getattr(a, "project", None) or PROJECT
 
@@ -136,7 +194,10 @@ def main():
     elif a.cmd == "ops":
         raw = open(a.file, encoding="utf-8").read() if a.file else (a.json if a.json else sys.stdin.read())
         batch = json.loads(raw)
-        out = ops(batch if isinstance(batch, list) else batch["ops"], a.timeout * 1000)
+        batch = batch if isinstance(batch, list) else batch["ops"]
+        out = ops(batch, a.timeout * 1000)
+        if not a.no_layout_check:
+            layout_check(batch, out)
     elif a.cmd == "prompt":
         out = one("add_node", type="prompt", x=a.x, y=a.y, data={"prompt": a.text}, title=a.title)
     elif a.cmd == "model":
@@ -171,11 +232,15 @@ def main():
                 break
             time.sleep(4)
     elif a.cmd == "output":
-        res = one("output", id=a.id)
+        res = one("output", id=a.id, **({"handle": a.handle} if a.handle else {}))
         out = save_output(res, a.out) if isinstance(res, dict) and "outputImage" in res else res
     elif a.cmd == "save":
         out = one("save")
+    elif a.cmd == "verify":
+        out = ops([{"op": "save"}, {"op": "verify"}])
     print(json.dumps(out, indent=2, ensure_ascii=False))
+    if NOT_SAVED:
+        sys.exit(3)
 
 
 if __name__ == "__main__":

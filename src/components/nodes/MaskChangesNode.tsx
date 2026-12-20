@@ -6,6 +6,7 @@
  * Erase removes). The feather slider softens the combined mask. Undo / Clear painting go back
  * towards the automatic mask. Overlay: red = automatic, blue = painted.
  */
+import { ImageSlotHandles } from "@/claude-canvas/ImageSlotHandles"; // fork-only
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
@@ -15,12 +16,15 @@ import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { compositeMask, featherMask, loadImage } from "@/claude-canvas/maskComposite";
 import type { MaskChangesNodeData } from "@/types";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
+import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
 
 type MaskChangesNodeType = Node<MaskChangesNodeData, "maskChanges">;
 type Mode = "view" | "paint" | "erase";
 const UNDO_LIMIT = 30;
 
 export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNodeType>) {
+  const viewW = useDisplayWidth(id); // fork-only (media links): preview sized to the node on screen
   const updateNodeData = useWorkflowStore((s) => s.updateNodeData);
   const regenerateNode = useWorkflowStore((s) => s.regenerateNode);
   const isRunning = useWorkflowStore((s) => nodeBusy(s, id)) /* fork-only: per node */;
@@ -151,7 +155,8 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
       origRef.current = matchedRef.current = null;
       return;
     }
-    Promise.all([loadImage(data.original), loadImage(data.matched)]).then(([o, m]) => {
+    // fork-only (media links): drawn scaled into the mask-size view: previews are enough
+    Promise.all([loadImage(displaySrc(data.original, viewW)), loadImage(displaySrc(data.matched, viewW))]).then(([o, m]) => {
       if (cancelled) return;
       origRef.current = o;
       matchedRef.current = m;
@@ -160,7 +165,7 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
     return () => {
       cancelled = true;
     };
-  }, [data.original, data.matched, redraw]);
+  }, [data.original, data.matched, redraw, viewW]);
 
   // The blended result: shown underneath the overlay.
   useEffect(() => {
@@ -170,7 +175,7 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
       redraw();
       return;
     }
-    loadImage(data.outputImage).then((img) => {
+    loadImage(displaySrc(data.outputImage, viewW)).then((img) => {
       if (cancelled) return;
       outRef.current = img;
       redraw();
@@ -178,7 +183,7 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
     return () => {
       cancelled = true;
     };
-  }, [data.outputImage, redraw]);
+  }, [data.outputImage, redraw, viewW]);
 
   useEffect(() => redraw(), [view, redraw]);
 
@@ -291,8 +296,7 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
 
   return (
     <BaseNode id={id} selected={selected} isExecuting={isRunning} hasError={data.status === "error"} minWidth={380} minHeight={480}>
-      <Handle type="target" position={Position.Left} id="image" data-handletype="image" style={{ top: "40%" }} />
-      <HandleLabel label="Original, then edit" side="target" color="var(--handle-color-image)" top="calc(40% - 18px)" visible={showLabels} />
+      <ImageSlotHandles nodeId={id} nodeType="maskChanges" top="40%" />{/* fork-only: 1 Original, 2 Edit */}
       <Handle type="source" position={Position.Right} id="image" data-handletype="image" style={{ top: "40%" }} />
       <HandleLabel label="Image" side="source" color="var(--handle-color-image)" top="calc(40% - 18px)" visible={showLabels} />
 

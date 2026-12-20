@@ -62,19 +62,24 @@ batch use `"$name"`.
 | `get_node` | `id` | full data, data URLs shortened |
 | `add_node` | `type, x, y, data?, title?, ref?` | `{id}` |
 | `update_node` | `id, data?, title?` | merges into data |
+| `resize` | `id, width, height` | sets a node's size in px (fork-only) |
 | `set_model` | `id, modelId, provider='kie', params?` | name, capabilities and schema defaults filled in, then `params` |
 | `connect` | `from, to, fromHandle='image', toHandle=fromHandle` | `{edge}`; fails if Node Banana refuses the wire |
 | `disconnect` | `edge` or `from, to` | removed edge ids |
 | `remove_node` | `id` | |
 | `move_node` | `id, x, y` | |
 | `group` | `ids, name?` | `{group}` |
+| `fit_groups` | `ids?, padding=40` | `{fitted, removed}`: each frame fitted to its own nodes, empty groups removed (16 Dec 2026) |
 | `select` | `ids` | selects exactly these |
 | `fit` | `ids?` | zooms Boek's view |
+| `layout` | `nodes: [{id, x, y, w?, h?}]` | places and sizes many nodes in one step |
+| `normalize` | `ids?` | heights of image, generate and compare nodes from their own image (or the aspect setting of an empty generate node); prompts 640 x 300. Any width other than 640 is refused (see "One width for image nodes") |
 | `run` | `ids, confirmed?` | starts them side by side; paid node types need `confirmed: true` |
 | `stop` | – | stops the current run |
-| `output` | `id` | outputImage (data URL / URL), ref, status, error |
-| `save` | – | writes the project file |
-| `open_project` | `path` (project folder) | loads that project into the tab |
+| `output` | `id, handle?` | outputImage (data URL / URL), ref, status, error; `handle` picks one output of a node with several (`nb.py output <id> --handle image-room`) |
+| `save` | – | writes the project file; a failed save is an error that names the step it broke at (20 Dec 2026) |
+| `verify` | – | compares the project file on disk with the canvas (nodes, places, sizes, titles, prompts, image links, wires); an error lists the differences. `nb.py verify` saves first |
+| `open_project` | `path` (project folder), `force?` | loads that project into the tab. With unsaved changes it saves first; when that save fails it refuses (`force: true` throws the changes away) |
 | `undo` | – | one undo step |
 
 Node types you will use most: `imageInput`, `prompt`, `nanoBanana` (every image model, pick it
@@ -91,9 +96,13 @@ all connected images (in edge order) and the text input. It never calls a paid A
 | `contact_sheet` | all inputs in one numbered sheet; text input = one label per line |
 | `red_dot` | red dot on image 1 at x, y (0–1000) to point an edit model at a spot |
 | `crop` | cuts a box (0–1000 coordinates) out of image 1 |
+| `product_mask_paste` | puts an integrated crop (image 3) back into the room (image 1) through the product pass's alpha (image 2), grown and feathered; text = the Crop node's box. Replaces Mask to changes + Paste back when the product is known from 3D (16 Dec 2026) |
 | `paste_back` | puts an edited crop (image 2) back into the original (image 1): aligned, colour-matched, feathered |
+| `flip` | mirrors image 1 left to right; one before a generate node and one after it runs the model on a mirrored image and returns the result the right way round (18 Dec 2026) |
 | `diff` | image 1 with pink wherever image 2 differs, plus the % changed |
 | `mask_auto` | used by the **Mask to changes** node (below): solid regions of strong change (no hull) + the colour-matched edit |
+| `product_overlay` | packshot over a product swap to check shape and proportions: image 1 = final, 2 = original room, 3 = front packshot on a light studio background. Cuts both sofas out, fits the packshot (aspect kept) on the top outline and ends; output 1 = 50% see-through, 2 = outline. A guide, not a measurement: a higher room camera shows more seat, so the bottom can differ (9 Dec 2026) |
+| `overlay` | image 2 (a render with transparency, e.g. a 3D product pass) over image 1 (the room), scaled to image 1; same camera, so no alignment (15 Dec 2026) |
 | `mask_changes` | the Restage difference mask (PhotoCraft's "Mask to changes"): keeps image 1 wherever its edit (image 2) did not really change, colour-matched and feathered; output 2 = mask in red. Imports `edit_blend.py` from the PhotoCraft add-on's `lib/` (one copy of the platform method). `max_area` raises the 60% skip for big swaps |
 
 ### Writing a script
@@ -152,6 +161,65 @@ Paste back (Crop's Original, Mask's output, Crop's Box).
 Box maths: `src/claude-canvas/cropBox.ts` (pure) and `scripts/_box.py` (same rule, same
 rounding: half up, like `Math.round`). Keep the ratio tables of both in step.
 
+## NB3 Layers model (fork-only, 10 Dec 2026, paid)
+
+`nano-banana-3-layer-decomposition` is a Kie model in the generate node ("Nano Banana 3 Layers (Kie)"): image in,
+optional prompt naming what goes on its own layer, `num_layers` auto/3-6, resolution 1K-8K. Kie returns a background
+(jpg) plus one transparent png per element; the fork keeps all of them (kie.ts `allResultUrls`, poll route `images`,
+nanoBananaExecutor) and puts each in the node's history as "Layer n/N", first selected. Billed per layer.
+Tests: `nanoBananaLayers.test.ts`, `kie-layers.test.ts`. Any script may set `"timeout"` (seconds, max 900) in its header.
+
+## Note node (fork-only, 10 Dec 2026)
+
+A coloured text note: `type: "note"`, data `{text, color}`. No handles, never runs. Colours: yellow (default),
+orange, pink, green, blue, purple, white, graphite (`NOTE_COLORS` in `src/components/nodes/NoteNode.tsx`).
+The text is sized to fill the note (11-80 px). `state` returns every note's full `text` and `color`, so read the
+notes there; write one with `add_node` or `update_node {id, data: {text}}`. On the canvas: double-click to type,
+Escape or click away to stop, the swatches above a selected note change its colour. Added from the menu under Text.
+
+## 3D camera node (fork-only, 18 Dec 2026)
+
+`type: "sceneCamera"` (menu: Input, "3D Camera"). Loads a Blender room scene and flies it to pick the camera; Render
+runs Blender locally from exactly that view. Free: no paid model, only the local Blender (`BLENDER_PATH`, default
+`/Applications/Blender.app/Contents/MacOS/Blender`).
+
+- Load scene: the path of a .blend under `BLENDER_ALLOWED_ROOTS` (default `~/Files/branch.studio/projects`; paths
+  are resolved through symlinks first). Save the project first: Blender writes only into a folder that holds a
+  project file. `/api/blender` refuses requests from other sites' pages and bodies that are not JSON. Blender exports
+  it (`blender/nb_export_scene.py`, about 13 s) to `inputs/<sceneRef>.glb` and `inputs/<sceneRef>-info.json`
+  (cameras, object boxes, product collections); product parts are simplified, the room is not. Collection instances
+  (linked assets, nested ones too) become real objects named `<instancer>-<object>`. The node warns when the .blend
+  is saved after the export: Re-export then. A re-export removes the export it replaces, unless a copy of the node
+  still uses it.
+- Viewer: click to fly. Drag turns and moves the frame up or down by lens shift (walls stay vertical); W A S D move
+  level, Q / E down and up, Shift faster, Alt slower; scroll changes the lens; Esc stops. Expand opens it large.
+  One viewer is live on the canvas at a time; the others show their last picture. The number fields (metres and
+  degrees in Blender terms, lens, shift) and the scene-camera list set the same camera.
+- Capture view stores the viewer's picture at render size with its camera (output View). Within 1 px of Blender's
+  own render of the same camera (overlay test, 18 Dec 2026).
+- Render runs the enabled passes one after another through `blender/nb_camera.py` (builds `NB_cam` from the
+  node's camera; nothing is written into the .blend): Room (`flat_noproduct.py {out}`), Product and Unit
+  (`product_pass_mip_v4.py out={out} res=7680 border=auto cam=NB_cam` plus the light rig; Unit adds `nohose=1`).
+  Edit them under Blender passes. Results go to `generations/cam-<pass>-<stamp>.png` with a log
+  `cam-log-<stamp>.json`. Cancel stops Blender, also between passes. Renders made from another view are faded and
+  marked. A workflow run skips Blender when the renders are current and no input file changed: each render's log
+  records the .blend and every .py next to its pass scripts, and the node names the files that changed since. The
+  Render button always renders. A render clears the outputs of passes that are switched off. A pass whose picture
+  has another frame shape than the camera fails (the Blizzard scripts are 16:9). A render still running when the
+  page reloads is picked up again. The bar moves per pass: Blender 5 prints no sample counts in background.
+- Outputs (handles): `image-preview` (View), `image-room`, `image-product`, `image-unit`, `text-camera` (the camera
+  as JSON). Wire Room, Product and Unit where lane Y's Y01, Y03 and Y12 inputs go.
+- Code: `src/components/nodes/SceneCameraNode.tsx`, `src/claude-canvas/sceneCamera/` (cameraMath.ts: the
+  Blender-to-three.js camera, tested against Blender to 0.01 px; SceneViewer.tsx; sceneCameraNode.ts),
+  `src/store/execution/sceneCameraExecutor.ts`, `src/lib/server/blenderJobs.ts`, `src/app/api/blender/route.ts`,
+  `claude-canvas/blender/`. Debug: `window.__nbSceneCameraBench(60)` returns milliseconds per frame of the live viewer.
+- Blender job folders (`$TMPDIR/nb-blender-jobs/`) older than three days are removed when a new job starts.
+- `server.js` answers only on this computer (127.0.0.1, with [::1] forwarded to it: `claude-canvas/listenLocal.js`);
+  `NB_LISTEN_HOST=0.0.0.0` opens it to the network again. Takes effect when Node Banana restarts.
+- Tests: the steps in `docs/testing/3d-camera-node.md` (unit tests, types, the headless browser test
+  `tests/e2e_scene_camera.mjs`, a real-scene overlay check). The camera fixture comes from
+  `blender/make_camera_fixture.py`, the test room from `blender/make_test_scene.py`.
+
 ## Tests (run after every change to these nodes)
 
 1. `npx vitest run src/claude-canvas/__tests__/cropBox.test.ts`: box maths, 11 tests.
@@ -186,7 +254,59 @@ everywhere alpha is 0, pixel for pixel. Composite runs in the browser:
 `src/claude-canvas/maskComposite.ts`. Only the painting and settings are saved; Find changes
 again after reopening a project.
 
+## Layout check (`lint.py`, 15 Dec 2026)
+
+Runs by itself after every `nb.py ops` batch that adds, wires, moves, groups, resizes or renames nodes: the answer gets
+`"layout": {"lanes": {lane: problems}, "overview": png}` (`--no-layout-check` skips it). The overview draws the whole
+canvas as the minimap does, with group names and the wires that cross groups in red.
+
+`python3 claude-canvas/lint.py --project <p> <lane letter or group id> [--map out.png] [--overview out.png]` reads `state` and lists what makes
+a lane hard to read: titles without a lane code (`A01`), numbers going down along a wire, wires right to left or behind
+another node (drawn as React Flow's bezier; also along the main row: move the node down out of the wire's way), nodes in
+one row whose top edges differ (routers align among routers), overlaps, a lane spread over groups, an image feeding several inputs without a router,
+other nodes within 200 px. `--map` draws the lane as boxes, titles and wires. `state` reports `w`/`h` per node since
+15 Dec (`ops.ts`, `describe`); a tab on older code reports none and the check uses usual sizes per type ("est.").
+
+## Routers and inputs: how a project is wired (Boek, 11 Dec 2026; one image per input 15 Dec 2026)
+
+An image that feeds several inputs goes into its own router, and the router feeds every node that needs it, so the
+image has one wire out and the reader follows one line. An image that feeds one input wires straight into it. **A router carries one
+image**: wiring a second image into it replaces the first. Per row of a swap project: `NN Room`, `NN Front`,
+`NN Side`, `NN Fabric` routers, each feeding Crop, Swap, Packshot aligned as needed. Results of the row (Paste back)
+wire directly to the checks next to them.
+
+**One image per input** (rule in `src/claude-canvas/imageSlots.ts`, applied in the store's `onConnect`):
+- Generate image, LLM, Script and Mask to changes have numbered image inputs, one wire each, stacked above the prompt
+  input, each labelled with its number and source (`2 · M06 · Room ref (M05 · Room v1)`), plus one empty input below
+  the last. As in Figma Weave (Boek, 15 Dec 2026): a wire dropped on a filled input replaces that input's wire in
+  place (same number); dropped on the empty input, or on the node's body, it goes below the last. The same output may
+  feed two inputs of one node; dropped on the input it already fills, nothing happens. Several selected sources
+  dragged at once: the dragged one lands where it is dropped, the others go below the last. The number is the order
+  the model receives the images in, so it is the prompt's "Image 2" and the Script's image 2. Removing an image moves
+  the ones below it up. Mask to changes has two: 1 Original, 2 Edit (when both are filled, a wire without an input,
+  e.g. on the body or from `connect`, replaces the edit).
+- **Moving a wire**: pick up a wire's end just left of its input (the input dot itself starts a new wire) and drop it
+  on another input: the same rules apply (a filled input is replaced, the empty one appends). Released on empty canvas
+  the wire comes off; released on a node body nothing changes.
+- `connect` without `toHandle` appends to a numbered node; with `toHandle` it goes into that input and replaces what
+  is there. Read `toHandle` in the answer.
+- Every other image input holds one image; a new wire replaces the old. Compare has its own rule (below).
+- Video, 3D, GIF, gallery, video stitch and ComfyUI nodes are left as they were (inputs from a model schema, or
+  collectors of many images).
+- Older projects: wires sharing one input of a numbered node are spread over 1, 2, 3 on load, in their saved order,
+  so the model receives exactly what it did. Older routers holding several images keep them; `lint.py` flags them.
+
+Input titles start with their role: `NN Room · their pick`, `NN Front · DSC…`. Between the crop and the swap sits
+**NN Paint out · crop** (an annotation node): paint red over parts of the old product the model keeps copying, and add
+one sentence to that row's prompt saying the red is only a marker. With nothing painted it passes the crop through.
+
 ## Canvas behaviour (fork-only, 30 Nov 2026)
+
+- **Compare node: A B C D** (15 Dec 2026). Four fixed inputs, one image each. A wire goes into the letter it is
+  dropped on and replaces what was there; dropped on the node's body it takes the first empty letter (all full: no
+  wire). The same output may fill two letters. The filled letters show left to right, empty letters skipped; one image
+  shows full. Only what is wired in now shows (no fallback to a past run's images). `connect` without `toHandle`
+  takes the first empty letter. Rule in `src/claude-canvas/compareSlots.ts` (tests next to it).
 
 - **Several nodes at once.** `regenerateNode` runs may overlap: each registers its node with its
   own AbortController (`nodeRuns` in `workflowStore.ts`); Stop aborts them all. A whole-workflow
@@ -195,9 +315,20 @@ again after reopening a project.
 - **Size badge.** `ImageSizeBadge.tsx`: the full image's pixel size top left on every image node
   (read from the file header for data URLs, so free for 8000 px photos); the Crop node also shows
   its box size, the Compare node both sizes.
-- **Image nodes take the image's shape.** `ImageFit.tsx` (mounted in the bridge): width kept,
-  height = measured chrome + width × image h/w. A new result in an Image or Nano Banana node goes
-  back to 300 px wide. Upstream's `useAutoResizeOnMedia` (changed the width) is off for Nano Banana.
+- **One width for image nodes** (Boek, 20 Dec 2026: "All images are the same width and only height can
+  change"). Every node type in `src/claude-canvas/imageWidth.ts` is 640 wide, always: `ImageFit.tsx`
+  (mounted in the bridge) sets the width, also on projects opened from older files, and the height =
+  measured chrome + width x image h/w. The resize handles are hidden on these nodes. `add_node`
+  places them at 640; `layout`, `resize` and `normalize` refuse another width; `state` gives each
+  `std: 640`, and `lint.py` reports one off that width. Upstream's `useAutoResizeOnMedia` (changed the
+  width) is off for Nano Banana. Left out: gallery, split grid, GIF, video, 3D viewer, page preview,
+  ComfyUI, and nodes without an image.
+- **Saving cannot fail quietly** (20 Dec 2026, after a day of lost canvas work). A failed save sets
+  `lastSaveError` (the step and the error); the header shows a red "Not saved: save failed. Retry"
+  until a save works; every ops answer ends with a `save_status` result, `ok: false` while the last
+  save failed, and nb.py then prints NOT SAVED and exits with code 3. A code change reloads the tab
+  only after a good save (`reloadWhenIdle` in `workflowStore.ts`); otherwise the tab keeps the old code
+  until a save works and someone reloads it.
 
 ## Extending
 
@@ -210,7 +341,31 @@ again after reopening a project.
 
 ## Upstream lines this fork touches
 
+- `src/components/nodes/RouterNode.tsx` — the body lists the routed inputs, numbered (11 Dec 2026)
+- `src/components/nodes/ImageCompareNode.tsx` — rewritten (11 Dec 2026): any number of images in bands
+  A | B | C with one divider per pair; dividers push each other and never cross; each knob sits at its own
+  height and names its pair; handles A (`image`), B (`image-1`), C (`image-2`); reads through routers.
+  The old two-image version used `react-compare-slider`, still in package.json.
+- `src/components/WorkflowCanvas.tsx` — a wire dropped on a node's body: a numbered node appends (`IMAGE_APPEND`), a
+  compare takes the first empty letter; several selected sources onto a numbered node; wire ends can be moved
+  (`onReconnect*`, `reconnectRadius` 20) via the store's fork-only `reconnectEdge` (15 Dec 2026)
+- New node type `pagePreview` (11 Dec 2026): `src/components/nodes/PagePreviewNode.tsx`, registered next to `note` in
+  types/nodes.ts, nodeDefaults.ts, quickstart/validation.ts, nodes/index.ts, WorkflowCanvas.tsx, FloatingActionBar.tsx.
+  Display only, never runs: the first wired image full width, the rest side by side under it, on white.
+- `src/claude-canvas/cropBox.ts` + `CropBoxNode.tsx` — crop shapes 3:2 and 2:3 added (11 Dec 2026)
+- `src/store/utils/connectedInputs.ts` — a paint (annotation) node with no strokes passes its input on, live (11 Dec 2026)
+- `src/store/workflowStore.ts` — one store per page across hot reloads (`__nbWorkflowStore`, 15 Dec 2026): a code change no
+  longer leaves the canvas on an empty "Untitled" while ops still change the old store; the tab saves, waits until
+  nothing runs, reloads, and TabRestore reopens the project.
+- `src/store/workflowStore.ts` — `regenerateNode` runs a paint node on its own (11 Dec 2026).
+- `src/components/ConnectionDropMenu.tsx` — `ALL_NODE_OPTIONS` adds the Note, so node search finds it (11 Dec 2026)
+
 Search for `fork-only` / `claude-canvas` after every upstream merge:
+
+- `sceneCamera` node (18 Dec 2026): types/nodes.ts, nodeDefaults.ts, quickstart/validation.ts, WorkflowCanvas.tsx,
+  FloatingActionBar.tsx, ConnectionDropMenu.tsx, connectedInputs.ts (outputs by handle), executeNode.ts,
+  execution/index.ts, workflowStore.ts (image-source list, ref fields, the three run paths, paste clears the job),
+  mediaStorage.ts (save as refs, reopen as links), ops.ts (FREE set, `output` handle), nb.py, lint.py
 
 - `src/app/page.tsx` — mounts `<ClaudeCanvasBridge />`
 - `src/types/nodes.ts` — `"script"` in `NodeType`, `ScriptNodeData`, union member

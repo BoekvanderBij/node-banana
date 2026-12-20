@@ -173,26 +173,35 @@ export async function executeNanoBanana(
 
       if (result.success && result.image) {
         const timestamp = Date.now();
-        const imageId = `${timestamp}`;
+        // fork-only: a multi-image result (NB3 layers) puts every image in the carousel, first one selected
+        const images: string[] = result.images && result.images.length > 1 ? result.images : [result.image];
+        const many = images.length > 1;
+        const entries = images.map((image, i) => ({
+          image,
+          imageId: many ? `${timestamp}-${i + 1}` : `${timestamp}`,
+          prompt: many ? `Layer ${i + 1}/${images.length}${i === 0 ? " (background)" : ""} · ${finalPrompt}` : finalPrompt,
+        }));
 
-        // Save to global history
-        addToGlobalHistory({
-          image: result.image,
-          timestamp,
-          prompt: finalPrompt,
-          aspectRatio: nodeData.aspectRatio,
-          model: nodeData.model,
-        });
+        for (const e of entries) {
+          // Save to global history
+          addToGlobalHistory({
+            image: e.image,
+            timestamp,
+            prompt: e.prompt,
+            aspectRatio: nodeData.aspectRatio,
+            model: nodeData.model,
+          });
+        }
 
         // Add to node's carousel history
-        const newHistoryItem = {
-          id: imageId,
+        const newHistoryItems = entries.map((e) => ({
+          id: e.imageId,
           timestamp,
-          prompt: finalPrompt,
+          prompt: e.prompt,
           aspectRatio: nodeData.aspectRatio,
           model: nodeData.model,
-        };
-        const updatedHistory = [newHistoryItem, ...(nodeData.imageHistory || [])].slice(0, 50);
+        }));
+        const updatedHistory = [...newHistoryItems, ...(nodeData.imageHistory || [])].slice(0, 50);
 
         updateNodeData(node.id, {
           outputImage: result.image,
@@ -210,7 +219,7 @@ export async function executeNanoBanana(
           .forEach((e) => {
             const target = nodes.find((n) => n.id === e.target);
             if (target?.type === "outputGallery") {
-              appendOutputGalleryImage(target.id, result.image);
+              for (const entry of entries) appendOutputGalleryImage(target.id, entry.image);
             }
           });
 
@@ -224,36 +233,38 @@ export async function executeNanoBanana(
 
         // Auto-save to generations folder if configured
         if (generationsPath) {
-          const savePromise = fetch("/api/save-generation", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              directoryPath: generationsPath,
-              image: result.image,
-              prompt: finalPrompt,
-              imageId,
-            }),
-          })
-            .then((res) => res.json())
-            .then((saveResult) => {
-              if (saveResult.success && saveResult.imageId && saveResult.imageId !== imageId) {
-                const currentNode = getNodes().find((n) => n.id === node.id);
-                if (currentNode) {
-                  const currentData = currentNode.data as NanoBananaNodeData;
-                  const histCopy = [...(currentData.imageHistory || [])];
-                  const entryIndex = histCopy.findIndex((h) => h.id === imageId);
-                  if (entryIndex !== -1) {
-                    histCopy[entryIndex] = { ...histCopy[entryIndex], id: saveResult.imageId };
-                    updateNodeData(node.id, { imageHistory: histCopy });
+          for (const { image, imageId, prompt } of entries) {
+            const savePromise = fetch("/api/save-generation", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                directoryPath: generationsPath,
+                image,
+                prompt,
+                imageId,
+              }),
+            })
+              .then((res) => res.json())
+              .then((saveResult) => {
+                if (saveResult.success && saveResult.imageId && saveResult.imageId !== imageId) {
+                  const currentNode = getNodes().find((n) => n.id === node.id);
+                  if (currentNode) {
+                    const currentData = currentNode.data as NanoBananaNodeData;
+                    const histCopy = [...(currentData.imageHistory || [])];
+                    const entryIndex = histCopy.findIndex((h) => h.id === imageId);
+                    if (entryIndex !== -1) {
+                      histCopy[entryIndex] = { ...histCopy[entryIndex], id: saveResult.imageId };
+                      updateNodeData(node.id, { imageHistory: histCopy });
+                    }
                   }
                 }
-              }
-            })
-            .catch((err) => {
-              console.error("Failed to save generation:", err);
-            });
+              })
+              .catch((err) => {
+                console.error("Failed to save generation:", err);
+              });
 
-          trackSaveGeneration(imageId, savePromise);
+            trackSaveGeneration(imageId, savePromise);
+          }
         }
       } else {
         updateNodeData(node.id, {

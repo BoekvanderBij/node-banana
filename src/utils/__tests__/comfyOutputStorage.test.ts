@@ -11,7 +11,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { externalizeWorkflowMedia, hydrateWorkflowMedia } from "../mediaStorage";
-import type { WorkflowFile } from "@/types";
+import { buildMediaLink } from "../mediaLink";
+import type { WorkflowFile } from "@/store/workflowStore";
 
 const IMAGE = "data:image/png;base64,aW1hZ2U=";
 const VIDEO = "data:video/mp4;base64,dmlkZW8=";
@@ -137,14 +138,16 @@ describe("a Comfy node's outputs across save and reload", () => {
       "/tmp/project"
     );
     const reloaded = nodeData(await hydrateWorkflowMedia(saved, "/tmp/project"));
+    // fork-only (media links): an image comes back as a link to its file, not as base64.
+    const imageLink = buildMediaLink("/tmp/project", nodeData(saved).outputRefs!["9"]!);
 
     expect(reloaded.outputs).toEqual({
-      "9": IMAGE,
+      "9": imageLink,
       "10": VIDEO,
       "11": AUDIO,
       "12": "some notes",
     });
-    expect(reloaded.outputImage).toBe(IMAGE);
+    expect(reloaded.outputImage).toBe(imageLink);
     expect(reloaded.outputVideo).toBe(VIDEO);
     expect(reloaded.outputAudio).toBe(AUDIO);
   });

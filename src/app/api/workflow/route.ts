@@ -3,6 +3,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { logger } from "@/utils/logger";
 import { validateWorkflowPath } from "@/utils/pathValidation";
+import { resolveMediaLinks } from "@/lib/server/resolveMediaLinks"; // fork-only (media links)
 
 export const maxDuration = 300; // 5 minute timeout for large workflow files
 
@@ -14,7 +15,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     directoryPath = body.directoryPath;
     filename = body.filename;
-    const workflow = body.workflow;
+    // fork-only (media links): a project file never holds /api/media links (machine-specific
+    // paths). The client turns them into refs; one that slips through (external storage off)
+    // is written inline, as images were before links.
+    const workflow = await resolveMediaLinks(body.workflow);
 
     logger.info('file.save', 'Workflow save request received', {
       directoryPath,

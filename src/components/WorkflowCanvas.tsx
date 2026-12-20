@@ -16,6 +16,8 @@ import {
   OnSelectionChangeParams,
   ViewportPortal,
   useStore,
+  type NodeChange, // fork-only (fold groups)
+  type EdgeChange, // fork-only (fold groups)
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
@@ -50,6 +52,8 @@ import {
   MaskChangesNode,
   CropBoxNode,
   PasteBackNode,
+  NoteNode,
+  PagePreviewNode,
   GifEncoderNode,
   RouterNode,
   SwitchNode,
@@ -59,14 +63,21 @@ import {
 
 // Lazy-load GLBViewerNode to avoid bundling three.js for users who don't use 3D nodes
 const GLBViewerNode = dynamic(() => import("./nodes/GLBViewerNode").then(mod => ({ default: mod.GLBViewerNode })), { ssr: false });
+const SceneCameraNode = dynamic(() => import("./nodes/SceneCameraNode").then(mod => ({ default: mod.SceneCameraNode })), { ssr: false }); // fork-only: 3D camera node
+const PhotoCraftLinkNode = dynamic(() => import("./nodes/PhotoCraftLinkNode").then(mod => ({ default: mod.PhotoCraftLinkNode })), { ssr: false }); // fork-only: PhotoCraft live link
 import { EditableEdge, ReferenceEdge, SharedEdgeGradients } from "./edges";
 import { ConnectionDropMenu, MenuAction } from "./ConnectionDropMenu";
 import { NodeSearchMenu } from "./NodeSearchMenu";
 import { altDragStart, altDragStop } from "@/claude-canvas/altDragCopy"; // fork-only
+import { IMAGE_APPEND, isNumbered, slotIndex } from "@/claude-canvas/imageSlots"; // fork-only
+import { COMPARE_SLOTS } from "@/claude-canvas/compareSlots"; // fork-only
 import { MultiSelectToolbar } from "./MultiSelectToolbar";
 import { EdgeToolbar } from "./EdgeToolbar";
 import { GlobalImageHistory } from "./GlobalImageHistory";
 import { GroupBackgroundsPortal, GroupControlsOverlay } from "./GroupsOverlay";
+import { GroupFoldNode } from "./GroupFoldNode"; // fork-only (fold groups)
+import type { WorkflowNode, WorkflowEdge } from "@/types"; // fork-only (fold groups)
+import { computeFoldView, isFoldNodeId, splitNodeChanges, filterEdgeChanges, FOLD_NODE_TYPE } from "@/utils/groupFold"; // fork-only (fold groups)
 import { NodeType, NanoBananaNodeData, HandleType, PromptNodeData, LLMGenerateNodeData, PromptConstructorNodeData, AvailableVariable, WorkflowNodeData } from "@/types";
 import { isComfyWorkflow, isNodeBananaWorkflow } from "@/lib/comfy/detect";
 import { getSavedComfyNode, seedFromSavedComfyNode } from "@/lib/comfy/library";
@@ -74,6 +85,7 @@ import { appInputHandles } from "@/lib/comfy/nodeSchema";
 import { ComfyWordmark } from "./icons/ComfyWordmark";
 import { defaultNodeDimensions } from "@/store/utils/nodeDefaults";
 import { FloatingNodeHeader } from "./nodes/FloatingNodeHeader";
+import { NOTE_COLORS } from "./nodes/NoteNode"; // fork-only: claude-canvas
 import { ControlPanel } from "./nodes/ControlPanel";
 import { detectAndSplitGrid } from "@/utils/gridSplitter";
 import { logger } from "@/utils/logger";
@@ -127,11 +139,15 @@ const rawNodeTypes: NodeTypes = {
   maskChanges: MaskChangesNode, // fork-only: claude-canvas
   cropBox: CropBoxNode, // fork-only: claude-canvas
   pasteBack: PasteBackNode, // fork-only: claude-canvas
+  note: NoteNode, // fork-only: claude-canvas
+  pagePreview: PagePreviewNode, // fork-only: claude-canvas
   gifEncoder: GifEncoderNode,
   router: RouterNode,
   switch: SwitchNode,
   conditionalSwitch: ConditionalSwitchNode,
   glbViewer: GLBViewerNode,
+  sceneCamera: SceneCameraNode, // fork-only: 3D camera node
+  photocraftLink: PhotoCraftLinkNode, // fork-only: PhotoCraft live link
   comfyApp: ComfyAppNode,
 };
 
@@ -160,6 +176,8 @@ const nodeTypes: NodeTypes = Object.fromEntries(
     ),
   ])
 ) as NodeTypes;
+// fork-only (fold groups): display-only box for a folded group (never in the store)
+(nodeTypes as Record<string, unknown>)[FOLD_NODE_TYPE] = GroupFoldNode;
 
 const edgeTypes: EdgeTypes = {
   editable: EditableEdge,
@@ -186,6 +204,7 @@ const MINIMAP_CLOSE_POSITION = {
 
 function getMiniMapNodeColor(node: Node): string {
   switch (node.type) {
+    case FOLD_NODE_TYPE as string: return "#525252"; // fork-only (fold groups)
     case "imageInput": return "#3b82f6";
     case "audioInput": return "#a78bfa";
     case "videoInput": return "#c084fc";
@@ -202,6 +221,7 @@ function getMiniMapNodeColor(node: Node): string {
     case "output": return "#ef4444";
     case "outputGallery": return "#ec4899";
     case "imageCompare": return "#14b8a6";
+    case "pagePreview": return "#e5e5e5"; // fork-only: claude-canvas
     case "videoStitch": return "#f97316";
     case "easeCurve": return "#bef264";
     case "videoTrim": return "#60a5fa";
@@ -212,11 +232,14 @@ function getMiniMapNodeColor(node: Node): string {
     case "maskChanges": return "#ef4444"; // fork-only: claude-canvas
     case "cropBox": return "#DDF247"; // fork-only: claude-canvas
     case "pasteBack": return "#a3e635"; // fork-only: claude-canvas
+    case "note": return (NOTE_COLORS[(node.data as { color?: string })?.color ?? ""] ?? NOTE_COLORS.yellow).bg; // fork-only: claude-canvas
     case "gifEncoder": return "#f472b6";
     case "router": return "#6b7280";
     case "switch": return "#8b5cf6";
     case "conditionalSwitch": return "#06b6d4";
     case "glbViewer": return "#0ea5e9";
+    case "sceneCamera": return "#DDF247"; // fork-only: 3D camera node
+    case "photocraftLink": return "#31a8ff"; // fork-only: PhotoCraft live link
     case "comfyApp": return "#7dd3fc";
     default: return "#94a3b8";
   }
@@ -313,6 +336,8 @@ const getNodeHandles = (nodeType: string): { inputs: string[]; outputs: string[]
       return { inputs: ["image", "video"], outputs: [] };
     case "imageCompare":
       return { inputs: ["image"], outputs: [] };
+    case "pagePreview": // fork-only: claude-canvas
+      return { inputs: ["image"], outputs: [] };
     case "videoStitch":
       return { inputs: ["video", "audio"], outputs: ["video"] };
     case "easeCurve":
@@ -332,6 +357,8 @@ const getNodeHandles = (nodeType: string): { inputs: string[]; outputs: string[]
       return { inputs: ["image"], outputs: ["image", "text"] };
     case "pasteBack": // fork-only: claude-canvas
       return { inputs: ["image", "text"], outputs: ["image"] };
+    case "note": // fork-only: claude-canvas
+      return { inputs: [], outputs: [] };
     case "gifEncoder":
       return { inputs: ["image"], outputs: ["image"] };
     case "router":
@@ -345,6 +372,10 @@ const getNodeHandles = (nodeType: string): { inputs: string[]; outputs: string[]
       return { inputs: ["text"], outputs: [] }; // Outputs handled dynamically in ConditionalSwitchNode
     case "glbViewer":
       return { inputs: ["3d"], outputs: ["image"] };
+    case "sceneCamera": // fork-only: 3D camera node
+      return { inputs: [], outputs: ["image", "text"] };
+    case "photocraftLink": // fork-only: PhotoCraft live link
+      return { inputs: ["image"], outputs: ["image"] };
     case "comfyApp":
       // Handles come from the attached ComfyUI workflow's contract, so the
       // static list is the superset every app could expose. The real per-node
@@ -529,9 +560,16 @@ export function WorkflowCanvas() {
     }
   }, [tutorialActive, nodes, setCenter]);
 
+  // fork-only (fold groups): what the canvas shows. Members of folded groups get hidden: true
+  // (not rendered), each folded group gets one display box and crossing edges are redrawn to it.
+  // The store keeps the real graph; these display nodes/edges are filtered out of every change
+  // handler below (handleNodesChange / handleEdgesChange) so they are never saved.
+  const foldView = useMemo(() => computeFoldView(nodes, edges, groups), [nodes, edges, groups]);
+  const hiddenNodeCache = useRef(new WeakMap<object, WorkflowNode>());
+
   // Apply dimming className to nodes downstream of disabled Switch outputs or skipped by optional inputs
   const allNodes = useMemo(() => {
-    return nodes.map((node) => {
+    const shown = nodes.map((node) => {
       // Never dim Switch or ConditionalSwitch nodes themselves
       if (node.type === "switch" || node.type === "conditionalSwitch") return node;
 
@@ -550,7 +588,52 @@ export function WorkflowCanvas() {
       if (node.className === newClass) return node;
       return { ...node, className: newClass };
     });
-  }, [nodes, dimmedNodeIds, skippedNodeIds]);
+    // fork-only (fold groups)
+    if (foldView.foldNodes.length === 0) return shown;
+    const hidden = foldView.hiddenNodeIds;
+    const out: WorkflowNode[] = shown.map((node) => {
+      if (!hidden.has(node.id)) return node;
+      let h = hiddenNodeCache.current.get(node);
+      if (!h) {
+        h = { ...node, hidden: true, selected: false };
+        hiddenNodeCache.current.set(node, h);
+      }
+      return h;
+    });
+    return out.concat(foldView.foldNodes as unknown as WorkflowNode[]);
+  }, [nodes, dimmedNodeIds, skippedNodeIds, foldView]);
+
+  // fork-only (fold groups): display-only nodes/edges never reach the store. Dragging a fold box
+  // moves its group and all members by the same delta (one undo step per drag).
+  const foldDragging = useRef(new Set<string>());
+  const moveGroup = useWorkflowStore((state) => state.moveGroup);
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<WorkflowNode>[]) => {
+      const { real, foldMoves } = splitNodeChanges(changes);
+      for (const m of foldMoves) {
+        const group = useWorkflowStore.getState().groups[m.groupId];
+        const starting = m.dragging === true && !foldDragging.current.has(m.groupId);
+        if (m.dragging === true) foldDragging.current.add(m.groupId);
+        else foldDragging.current.delete(m.groupId);
+        if (group) {
+          moveGroup(
+            m.groupId,
+            { x: m.position.x - group.position.x, y: m.position.y - group.position.y },
+            { checkpoint: starting }
+          );
+        }
+      }
+      if (real.length) onNodesChange(real);
+    },
+    [onNodesChange, moveGroup]
+  );
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<WorkflowEdge>[]) => {
+      const real = filterEdgeChanges(changes);
+      if (real.length) onEdgesChange(real);
+    },
+    [onEdgesChange]
+  );
 
   // Node title mapping for FloatingNodeHeaders
   const NODE_TITLES: Record<string, string> = {
@@ -570,6 +653,7 @@ export function WorkflowCanvas() {
     output: 'Output',
     outputGallery: 'Output Gallery',
     imageCompare: 'Image Compare',
+    pagePreview: 'Page preview', // fork-only: claude-canvas
     videoStitch: 'Video Stitch',
     easeCurve: 'Ease Curve',
     videoTrim: 'Video Trim',
@@ -580,11 +664,14 @@ export function WorkflowCanvas() {
     maskChanges: 'Mask to changes', // fork-only: claude-canvas
     cropBox: 'Crop', // fork-only: claude-canvas
     pasteBack: 'Paste back', // fork-only: claude-canvas
+    note: 'Note', // fork-only: claude-canvas
     gifEncoder: 'GIF Encoder',
     router: 'Router',
     switch: 'Switch',
     conditionalSwitch: 'Conditional Switch',
     glbViewer: '3D Viewer',
+    sceneCamera: '3D Camera', // fork-only: 3D camera node
+    photocraftLink: 'PhotoCraft', // fork-only: PhotoCraft live link
     comfyApp: 'ComfyUI App',
   };
 
@@ -649,6 +736,7 @@ export function WorkflowCanvas() {
     (_event: React.MouseEvent, node: Node) => {
       // Skip if it's a group node
       if (node.id.startsWith("group-")) return;
+      if (isFoldNodeId(node.id)) return; // fork-only (fold groups): the fold box is not a node
 
       const defaults = defaultNodeDimensions[node.type as NodeType] || { width: 300, height: 280 };
       const nodeWidth = node.measured?.width || (node.style?.width as number) || defaults.width;
@@ -660,6 +748,7 @@ export function WorkflowCanvas() {
       let targetGroupId: string | undefined;
 
       for (const group of Object.values(groups)) {
+        if (group.collapsed) continue; // fork-only (fold groups): a folded group takes no new members
         const inBoundsX = nodeCenterX >= group.position.x && nodeCenterX <= group.position.x + group.size.width;
         const inBoundsY = nodeCenterY >= group.position.y && nodeCenterY <= group.position.y + group.size.height;
 
@@ -685,6 +774,8 @@ export function WorkflowCanvas() {
   // Defined inside component to have access to nodes array for video validation
   const isValidConnection = useCallback(
     (connection: Connection | Edge): boolean => {
+      // fork-only (fold groups): fold boxes take no new connections — unfold the group to wire it
+      if (isFoldNodeId(connection.source) || isFoldNodeId(connection.target)) return false;
       // Switch input: accept any type (generic-input handle)
       const targetNode = nodes.find((n) => n.id === connection.target);
       const sourceNode = nodes.find((n) => n.id === connection.source);
@@ -790,13 +881,11 @@ export function WorkflowCanvas() {
       // For imageCompare nodes, redirect to the second handle if the first is occupied
       const resolveImageCompareHandle = (conn: Connection, batchUsed?: Set<string>): Connection => {
         const targetNode = nodes.find((n) => n.id === conn.target);
-        if (targetNode?.type === "imageCompare" && conn.targetHandle === "image") {
-          const imageOccupied = edges.some(
-            (e) => e.target === conn.target && e.targetHandle === "image"
-          ) || batchUsed?.has("image");
-          if (imageOccupied) {
-            return { ...conn, targetHandle: "image-1" };
-          }
+        // fork-only (15 Dec 2026): a compare wire goes into the letter it is dropped on (store: compareSlots.ts);
+        // only several wires made at once get A, B, C, D in turn
+        if (targetNode?.type === "imageCompare" && batchUsed?.size) {
+          const free = ["image", "image-1", "image-2", "image-3"].find((h) => !batchUsed.has(h));
+          if (free) return { ...conn, targetHandle: free };
         }
         return conn;
       };
@@ -854,6 +943,13 @@ export function WorkflowCanvas() {
       // connect all selected nodes that have the same source handle type
       if (sourceNode?.selected && selectedNodes.length > 1 && connection.sourceHandle) {
         const batchUsed = new Set<string>();
+        // fork-only (claude-canvas): several images onto a numbered node: the dragged one replaces the filled input it
+        // was dropped on (else appends), the others go below the last, so none replaces another
+        const numberedTarget = isNumbered(nodes.find((n) => n.id === connection.target)?.type) && slotIndex(connection.targetHandle) > 0;
+        if (numberedTarget) {
+          const filled = edges.some((e) => e.target === connection.target && !e.data?.isLoop && slotIndex(e.targetHandle) === slotIndex(connection.targetHandle));
+          if (!filled) connection = { ...connection, targetHandle: IMAGE_APPEND };
+        }
 
         selectedNodes.forEach((node) => {
           // Skip if this is already the connection source
@@ -899,7 +995,7 @@ export function WorkflowCanvas() {
             source: node.id,
             sourceHandle: connection.sourceHandle,
             target: connection.target,
-            targetHandle: connection.targetHandle,
+            targetHandle: numberedTarget ? IMAGE_APPEND : connection.targetHandle, // fork-only
           };
 
           // Resolve videoStitch handle for batch connections
@@ -949,9 +1045,60 @@ export function WorkflowCanvas() {
     [onConnect, nodes, edges]
   );
 
+  // fork-only (claude-canvas, 15 Dec 2026): pick up a wire's end and drop it on another input. The move follows the
+  // same rules as a new wire (imageSlots.ts / compareSlots.ts); released on empty canvas the wire comes off, released
+  // anywhere else (a node body, its own input) nothing changes.
+  const reconnectEdgeAction = useWorkflowStore((state) => state.reconnectEdge);
+  const removeEdgeAction = useWorkflowStore((state) => state.removeEdge);
+  const reconnectDoneRef = useRef(false);
+  const reconnectingRef = useRef(false); // React Flow also fires onConnectEnd for a moved wire: no add-node menu then
+  const handleReconnectStart = useCallback(() => {
+    reconnectDoneRef.current = false;
+    reconnectingRef.current = true;
+  }, []);
+  const handleReconnect = useCallback(
+    (oldEdge: Edge, conn: Connection) => {
+      reconnectDoneRef.current = true;
+      if (!isValidConnection(conn)) return;
+      let resolved = conn;
+      const tgt = nodes.find((n) => n.id === conn.target);
+      // a router's generic input takes the type of what comes in (as handleConnect does)
+      if (tgt?.type === "router" && conn.targetHandle === "generic-input") {
+        const t = getHandleType(conn.sourceHandle);
+        if (t) resolved = { ...resolved, targetHandle: t };
+      }
+      if (tgt?.type === "switch" && conn.targetHandle === "generic-input") {
+        const t = getHandleType(conn.sourceHandle);
+        if (t) {
+          updateNodeData(conn.target, { inputType: t as HandleType });
+          resolved = { ...resolved, targetHandle: t };
+        }
+      }
+      const rest = edges.filter((e) => e.id !== oldEdge.id);
+      const loop = wouldCreateCycle(resolved.source!, resolved.target!, rest)
+        ? { isLoop: true, loopCount: ((oldEdge.data as { loopCount?: number } | undefined)?.loopCount) ?? 3 }
+        : undefined;
+      reconnectEdgeAction(oldEdge.id, resolved, loop);
+    },
+    [isValidConnection, nodes, edges, reconnectEdgeAction, updateNodeData]
+  );
+  const handleReconnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent, edge: Edge) => {
+      reconnectingRef.current = false;
+      if (reconnectDoneRef.current) return;
+      reconnectDoneRef.current = true;
+      const pt = "changedTouches" in event ? event.changedTouches[0] : (event as MouseEvent);
+      const over = pt ? document.elementsFromPoint(pt.clientX, pt.clientY) : [];
+      const onNode = over.some((el) => el.closest(".react-flow__node"));
+      if (!onNode && edges.some((e) => e.id === edge.id)) removeEdgeAction(edge.id);
+    },
+    [edges, removeEdgeAction]
+  );
+
   // Handle connection dropped on empty space or on a node
   const handleConnectEnd: OnConnectEnd = useCallback(
     (event, connectionState) => {
+      if (reconnectingRef.current) return; // fork-only: a moved wire end (handleReconnectEnd)
       // If connection was completed normally, nothing to do
       if (connectionState.isValid || !connectionState.fromNode) {
         return;
@@ -989,6 +1136,14 @@ export function WorkflowCanvas() {
         needInput: boolean,
         batchUsed?: Set<string>
       ): string | null => {
+        // fork-only (claude-canvas): an image dropped on a numbered node's body goes below the last image; on a
+        // compare, into the first empty letter (none empty: no connection), as Figma Weave fills the first free input
+        if (needInput && handleType === "image" && isNumbered(node.type)) return IMAGE_APPEND;
+        if (needInput && handleType === "image" && node.type === "imageCompare") {
+          const taken = new Set(edges.filter((e) => e.target === node.id && !e.data?.isLoop).map((e) => e.targetHandle || "image"));
+          return COMPARE_SLOTS.find((h) => !taken.has(h)) ?? null;
+        }
+
         // Check for dynamic inputSchema first
         const nodeData = node.data as { inputSchema?: Array<{ name: string; type: string }> };
 
@@ -1144,6 +1299,12 @@ export function WorkflowCanvas() {
       if (nodeElement) {
         const nodeWrapper = nodeElement.closest(".react-flow__node") as HTMLElement;
         const targetNodeId = nodeWrapper?.dataset.id;
+
+        // fork-only (fold groups): a folded group takes no new connections
+        if (isFoldNodeId(targetNodeId)) {
+          showToast("This group is folded. Unfold it to connect to its nodes.", "info");
+          return;
+        }
 
         if (targetNodeId && targetNodeId !== connectionState.fromNode.id && fromHandleType) {
           const targetNode = nodes.find((n) => n.id === targetNodeId);
@@ -1477,7 +1638,7 @@ export function WorkflowCanvas() {
           }
         } else if (nodeType === "nanoBanana" || nodeType === "generateVideo") {
           targetHandleId = "image";
-        } else if (nodeType === "imageResize" || nodeType === "script" || nodeType === "maskChanges") { // fork-only: maskChanges
+        } else if (nodeType === "imageResize" || nodeType === "script" || nodeType === "maskChanges" || nodeType === "photocraftLink") { // fork-only: maskChanges, PhotoCraft live link
           targetHandleId = "image";
           sourceHandleIdForNewNode = "image";
         } else if (nodeType === "gifEncoder") {
@@ -1485,6 +1646,8 @@ export function WorkflowCanvas() {
           sourceHandleIdForNewNode = "image";
         } else if (nodeType === "imageInput") {
           sourceHandleIdForNewNode = "image";
+        } else if (nodeType === "sceneCamera") { // fork-only: 3D camera node, its room render
+          sourceHandleIdForNewNode = "image-room";
         }
       } else if (handleType === "text") {
         if (nodeType === "nanoBanana" || nodeType === "generateVideo" || nodeType === "generateAudio" || nodeType === "llmGenerate") {
@@ -1571,8 +1734,8 @@ export function WorkflowCanvas() {
           if (connectionType === "source" && targetHandleId) {
             // For imageCompare, alternate between image and image-1
             let resolvedTargetHandle = targetHandleId;
-            if (nodeType === "imageCompare" && targetHandleId === "image" && batchUsed.has("image")) {
-              resolvedTargetHandle = "image-1";
+            if (nodeType === "imageCompare") { // fork-only: A, B, C, D in turn
+              resolvedTargetHandle = ["image", "image-1", "image-2", "image-3"].find((h) => !batchUsed.has(h)) ?? "image";
             }
             // For videoStitch, find next available video-N handle
             if (nodeType === "videoStitch" && targetHandleId.startsWith("video-")) {
@@ -1738,6 +1901,25 @@ export function WorkflowCanvas() {
     if ((event.ctrlKey || event.metaKey) && event.key === "c") {
       event.preventDefault();
       copySelectedNodes();
+      return;
+    }
+
+    // fork-only (fold groups): F folds the groups of the selected nodes; Shift+F folds every
+    // group, or unfolds them all when every group is already folded.
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "f") {
+      const st = useWorkflowStore.getState();
+      if (event.shiftKey) {
+        const groupIds = Object.keys(st.groups);
+        if (groupIds.length === 0) return;
+        event.preventDefault();
+        st.setAllGroupsCollapsed(!groupIds.every((id) => st.groups[id].collapsed));
+        return;
+      }
+      const ids = [...new Set(st.nodes.filter((n) => n.selected && n.groupId).map((n) => n.groupId as string))];
+      if (ids.length) {
+        event.preventDefault();
+        st.setAllGroupsCollapsed(true, ids);
+      }
       return;
     }
 
@@ -2313,11 +2495,15 @@ export function WorkflowCanvas() {
 
       <ReactFlow
         nodes={allNodes}
-        edges={isCanvasOverview ? OVERVIEW_EDGES : edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
+        edges={isCanvasOverview ? OVERVIEW_EDGES : foldView.edges /* fork-only (fold groups) */}
+        onNodesChange={handleNodesChange}
+        onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
         onConnectEnd={handleConnectEnd}
+        onReconnectStart={handleReconnectStart /* fork-only: drag a wire end to another input */}
+        onReconnect={handleReconnect /* fork-only */}
+        onReconnectEnd={handleReconnectEnd /* fork-only */}
+        reconnectRadius={20 /* fork-only: a wire end can be picked up just left of its input (the input itself starts a new wire) */}
         onMoveStart={() => { isPanningRef.current = true; setHoveredNodeId(null); document.documentElement.classList.add("canvas-interacting"); if (reactFlowWrapper.current) setCanvasPanningClass(true, reactFlowWrapper.current); }}
         onMoveEnd={() => { isPanningRef.current = false; document.documentElement.classList.remove("canvas-interacting"); if (reactFlowWrapper.current) setCanvasPanningClass(false, reactFlowWrapper.current); }}
         onNodeDragStart={(event, _node, dragged) => { isDraggingNodeRef.current = true; document.documentElement.classList.add("canvas-interacting"); altDragStart(event, dragged); /* fork-only */ }}
@@ -2443,6 +2629,8 @@ export function WorkflowCanvas() {
           {allNodes.map((node) => {
             // Groups don't get floating headers
             if (node.type === "group" as any) return null;
+            if (node.hidden || (node.type as string) === FOLD_NODE_TYPE) return null; // fork-only (fold groups)
+            if (node.type === "note") return null; // fork-only: claude-canvas, a note is its own label
 
             const defaultWidth = defaultNodeDimensions[node.type as NodeType]?.width ?? 250;
             const headerWidth = node.measured?.width || (node.style?.width as number) || defaultWidth;

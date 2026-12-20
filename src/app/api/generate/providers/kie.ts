@@ -164,10 +164,13 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
     // Nano Banana 2 and 2.1 (Kie) — same parameters
     case "nano-banana-2":
     case "nano-banana-2-1":
+    case "nano-banana-3": // fork-only
       return {
         aspect_ratio: "auto",
         resolution: "1K",
       };
+    case "nano-banana-3-layer-decomposition": // fork-only
+      return { aspect_ratio: "auto", resolution: "1K", num_layers: "auto" };
 
     // Nano Banana Pro (Kie)
     case "nano-banana-pro":
@@ -325,6 +328,8 @@ export function getKieModelDefaults(modelId: string): Record<string, unknown> {
       return { duration: 6, resolution: "768P" };
     case "wan/3-0-video":
       return { duration: 6, resolution: "720P", audio: false };
+    case "happyhorse-1-1/image-to-video": // fork-only (13 Dec 2026)
+      return { duration: 5, resolution: "1080p" };
 
     // Topaz video upscale
     case "topaz/video-upscale":
@@ -368,6 +373,8 @@ export function getKieImageInputKey(modelId: string): string {
   // Model-specific parameter names
   if (modelId === "nano-banana-2") return "image_input";
   if (modelId === "nano-banana-2-1") return "image_input";
+  if (modelId === "nano-banana-3") return "image_input"; // fork-only
+  if (modelId === "nano-banana-3-layer-decomposition") return "image_url"; // fork-only
   if (modelId === "kie/image-upscale") return "image_url";
   if (modelId === "topaz/image-upscale") return "image_url";
   if (modelId === "recraft/crisp-upscale") return "image";
@@ -458,10 +465,12 @@ export async function uploadMediaToKie(
   let mediaData = base64Media;
 
   if (base64Media.startsWith("data:")) {
-    const matches = base64Media.match(/^data:([^;]+);base64,(.+)$/);
-    if (matches) {
-      declaredMimeType = matches[1];
-      mediaData = matches[2];
+    // fork-only: split by index, not a regex. A regex over a 40 MB data URL overflows the
+    // stack in the Next server ("Maximum call stack size exceeded"), as with full-size rooms.
+    const marker = base64Media.indexOf(";base64,");
+    if (marker > 5) {
+      declaredMimeType = base64Media.slice(5, marker);
+      mediaData = base64Media.slice(marker + 8);
     }
   }
 
@@ -496,7 +505,9 @@ export async function uploadMediaToKie(
   // Format: data:{mime_type};base64,{data}
   const dataUrl = `data:${mimeType};base64,${mediaData}`;
 
-  const response = await fetch("https://kieai.redpandaai.co/api/file-base64-upload", {
+  // fork-only: the first uploads after an idle spell failed in ~250 ms with "fetch failed" (a pooled connection the
+  // upload host had already closed), and the same upload succeeded a moment later. Retry network errors twice.
+  const send = () => fetch("https://kieai.redpandaai.co/api/file-base64-upload", {
     method: "POST",
     headers: {
       "Authorization": `Bearer ${apiKey}`,
@@ -508,6 +519,18 @@ export async function uploadMediaToKie(
       fileName: filename,
     }),
   });
+  let response!: Response;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      response = await send();
+      break;
+    } catch (err) {
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+      console.warn(`[API:${requestId}] Upload attempt ${attempt} failed: ${(err as Error).message}${cause ? ` (${cause.code ?? cause.message})` : ""}`);
+      if (attempt >= 3) throw err;
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+    }
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -730,6 +753,11 @@ export async function submitKieTask(
       inputParams.text = inputParams.prompt;
       delete inputParams.prompt;
     }
+  }
+
+  // fork-only: the layer count is an integer 3-6 or "auto"; the node's select sends a string
+  if (modelId === "nano-banana-3-layer-decomposition" && /^\d+$/.test(String(inputParams.num_layers ?? ""))) {
+    inputParams.num_layers = Number(inputParams.num_layers);
   }
 
   // All remaining Kie models use the standard createTask endpoint
@@ -978,6 +1006,7 @@ export async function fetchKieMediaResult(
 
   console.log(`[API:${requestId}] Kie poll result data:`, JSON.stringify(data).substring(0, 500));
 
+  let allResultUrls: string[] = []; // fork-only: every file of a multi-image result (NB3 layers)
   if (data) {
     let resultJson = data.resultJson as Record<string, unknown> | string | undefined;
 
@@ -990,6 +1019,7 @@ export async function fetchKieMediaResult(
     }
 
     const resultUrls = ((resultJson as Record<string, unknown> | undefined)?.resultUrls || data.resultUrls) as string[] | undefined;
+    allResultUrls = resultUrls ?? [];
 
     if (resultUrls && resultUrls.length > 0) {
       mediaUrl = resultUrls[0];
@@ -1090,14 +1120,23 @@ export async function fetchKieMediaResult(
   const mediaBase64 = Buffer.from(mediaArrayBuffer).toString("base64");
   console.log(`[API:${requestId}] SUCCESS - Returning ${isVideo ? "video" : "image"}`);
 
-  return {
-    success: true,
-    outputs: [
-      {
-        type: isVideo ? "video" : "image",
-        data: `data:${contentType};base64,${mediaBase64}`,
-        url: mediaUrl,
-      },
-    ],
-  };
+  const outputs: GenerationOutput["outputs"] = [
+    {
+      type: isVideo ? "video" : "image",
+      data: `data:${contentType};base64,${mediaBase64}`,
+      url: mediaUrl,
+    },
+  ];
+  // fork-only: a multi-image result (NB3 layers: background + one PNG per element) keeps every file, in Kie's order
+  if (!isVideo && allResultUrls.length > 1) {
+    for (const extra of allResultUrls.slice(1, 8)) {
+      if (!validateMediaUrl(extra).valid) continue;
+      const r = await fetch(extra);
+      if (!r.ok) return { success: false, error: `Failed to fetch layer: ${r.status}` };
+      const type = r.headers.get("content-type") || (extra.split("?")[0].toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg");
+      outputs.push({ type: "image", data: `data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}`, url: extra });
+    }
+  }
+
+  return { success: true, outputs };
 }

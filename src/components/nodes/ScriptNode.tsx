@@ -4,6 +4,7 @@
  * Script node (fork-only, claude-canvas/PLAN.md phase 3): runs a local Python script from
  * claude-canvas/scripts/ on the connected images and text. A new tool is a new script file.
  */
+import { ImageSlotHandles, useImageSlots, promptTop } from "@/claude-canvas/ImageSlotHandles"; // fork-only
 import { useEffect, useState } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
@@ -12,6 +13,9 @@ import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import type { ScriptNodeData } from "@/types";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
+import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
+import { downloadMedia } from "@/utils/downloadMedia"; // fork-only: download the full-resolution result
 
 type ScriptNodeType = Node<ScriptNodeData, "script">;
 
@@ -32,10 +36,12 @@ function loadScripts(): Promise<ScriptMeta[]> {
 }
 
 export function ScriptNode({ id, data, selected }: NodeProps<ScriptNodeType>) {
+  const viewW = useDisplayWidth(id); // fork-only (media links): preview sized to the node on screen
   const updateNodeData = useWorkflowStore((s) => s.updateNodeData);
   const regenerateNode = useWorkflowStore((s) => s.regenerateNode);
   const isRunning = useWorkflowStore((s) => nodeBusy(s, id)) /* fork-only: per node */;
   const showLabels = useShowHandleLabels(selected);
+  const slotRows = useImageSlots(id, "script").length; // fork-only: numbered image inputs
   const [scripts, setScripts] = useState<ScriptMeta[]>([]);
 
   useEffect(() => {
@@ -56,10 +62,9 @@ export function ScriptNode({ id, data, selected }: NodeProps<ScriptNodeType>) {
 
   return (
     <BaseNode id={id} selected={selected} isExecuting={isRunning} hasError={data.status === "error"} minWidth={300} minHeight={340}>
-      <Handle type="target" position={Position.Left} id="image" data-handletype="image" style={{ top: "35%" }} />
-      <HandleLabel label="Images" side="target" color="var(--handle-color-image)" top="calc(35% - 18px)" visible={showLabels} />
-      <Handle type="target" position={Position.Left} id="text" data-handletype="text" style={{ top: "65%" }} />
-      <HandleLabel label="Text" side="target" color="var(--handle-color-text)" top="calc(65% - 18px)" visible={showLabels} />
+      <ImageSlotHandles nodeId={id} nodeType="script" top="35%" />{/* fork-only: numbered image inputs */}
+      <Handle type="target" position={Position.Left} id="text" data-handletype="text" style={{ top: promptTop("35%", slotRows, "65%") }} />
+      <HandleLabel label="Text" side="target" color="var(--handle-color-text)" top={`calc(${promptTop("35%", slotRows, "65%")} - 18px)`} visible={showLabels} />
       <Handle type="source" position={Position.Right} id="image" data-handletype="image" style={{ top: "50%" }} />
       <HandleLabel label="Image" side="source" color="var(--handle-color-image)" visible={showLabels} />
 
@@ -86,8 +91,26 @@ export function ScriptNode({ id, data, selected }: NodeProps<ScriptNodeType>) {
         <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
           {data.outputImage ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={data.outputImage} alt="Script output" className="w-full h-full object-contain" />
+            <img src={displaySrc(data.outputImage, viewW)} alt="Script output" className="w-full h-full object-contain" />
           ) : null}
+          {data.outputImage && (
+            // fork-only: download the full-resolution file (outputImage, not the display preview)
+            <button
+              className="nodrag absolute top-1 right-1 z-10 w-5 h-5 bg-neutral-900/80 hover:bg-neutral-700 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+              title="Download image"
+              onClick={() =>
+                downloadMedia(
+                  data.outputImage!,
+                  "image",
+                  (data.customTitle || data.script || "script").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || undefined,
+                ).catch(() => {})
+              }
+            >
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            </button>
+          )}
           {data.outputImage ? (
             <ImageSizeBadge src={data.outputImage} />
           ) : (

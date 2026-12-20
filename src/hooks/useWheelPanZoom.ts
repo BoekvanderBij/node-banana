@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { useReactFlow } from "@xyflow/react";
+import { useReactFlow, useStoreApi } from "@xyflow/react";
 import type { CanvasNavigationSettings } from "@/types/canvas";
 import { setCanvasWheelPanningClass } from "@/utils/canvasPerformance";
 
@@ -115,6 +115,35 @@ export function createViewportPanBatcher({
   };
 }
 
+/**
+ * fork-only: pinch zoom with React Flow's own curve, anchored at the cursor.
+ * React Flow skips a pinch over a `nowheel` element (an image compare slider,
+ * a text field), and this hook used to answer it with a fixed zoomIn()/zoomOut()
+ * step per wheel event. A trackpad sends dozens of events per pinch, so zooming
+ * over those elements ran several times faster than over the bare canvas.
+ * Same formula as @xyflow/system's wheelDelta: 2^(-deltaY * 0.002 * 10 on macOS).
+ */
+export function pinchZoomViewport(
+  viewport: ViewportState,
+  deltaY: number,
+  deltaMode: number,
+  pointX: number,
+  pointY: number,
+  minZoom: number,
+  maxZoom: number,
+  mac = isMacOS
+): ViewportState {
+  const factor = mac ? 10 : 1;
+  const delta = -deltaY * (deltaMode === 1 ? 0.05 : deltaMode ? 1 : 0.002) * factor;
+  const zoom = Math.max(minZoom, Math.min(maxZoom, viewport.zoom * Math.pow(2, delta)));
+  const ratio = zoom / viewport.zoom;
+  return {
+    x: pointX - (pointX - viewport.x) * ratio,
+    y: pointY - (pointY - viewport.y) * ratio,
+    zoom,
+  };
+}
+
 // Detect if a wheel event is from a mouse (vs trackpad).
 function isMouseWheel(event: WheelEvent): boolean {
   // Mouse wheels typically use deltaMode 1 (lines); trackpads use deltaMode 0
@@ -164,6 +193,7 @@ export function useWheelPanZoom(
   enabled = true
 ): void {
   const { getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
+  const storeApi = useStoreApi();
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -174,6 +204,28 @@ export function useWheelPanZoom(
     });
 
     const handleWheel = (event: WheelEvent) => {
+      // Pinch gesture (ctrl + trackpad) always zooms, everywhere, at the same speed
+      // as React Flow's own pinch over the bare canvas (which never reaches here:
+      // d3-zoom stops the event). fork-only, see pinchZoomViewport.
+      if (event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        const pane = wrapper.querySelector<HTMLElement>(".react-flow") ?? wrapper;
+        const rect = pane.getBoundingClientRect();
+        const { minZoom, maxZoom } = storeApi.getState();
+        setViewport(
+          pinchZoomViewport(
+            getViewport(),
+            event.deltaY,
+            event.deltaMode,
+            event.clientX - rect.left,
+            event.clientY - rect.top,
+            minZoom,
+            maxZoom
+          )
+        );
+        return;
+      }
+
       // Let inner scroll areas (nowheel/textarea) keep their own scrolling.
       const target = event.target as HTMLElement;
       if (findScrollableAncestor(target, event.deltaX, event.deltaY)) return;
@@ -183,14 +235,6 @@ export function useWheelPanZoom(
         zoomMode === "scroll" ||
         (zoomMode === "altScroll" && event.altKey) ||
         (zoomMode === "ctrlScroll" && (event.ctrlKey || event.metaKey));
-
-      // Pinch gesture (ctrl + trackpad) always zooms.
-      if (event.ctrlKey && !event.altKey) {
-        event.preventDefault();
-        if (event.deltaY < 0) zoomIn();
-        else zoomOut();
-        return;
-      }
 
       if (isMacOS) {
         if (isMouseWheel(event)) {
@@ -226,5 +270,5 @@ export function useWheelPanZoom(
       panBatcher.dispose();
       panActivity.dispose();
     };
-  }, [wrapperRef, enabled, settings, getViewport, setViewport, zoomIn, zoomOut]);
+  }, [wrapperRef, enabled, settings, getViewport, setViewport, zoomIn, zoomOut, storeApi]);
 }

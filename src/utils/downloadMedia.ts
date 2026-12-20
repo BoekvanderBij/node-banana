@@ -2,6 +2,7 @@
  * Shared utility for downloading media (images, video, audio) from nodes.
  * Handles both data URLs (base64) and HTTP URLs.
  */
+import { isMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
 
 /** Infer a file extension from a data URL's MIME type. */
 function extensionFromDataUrl(dataUrl: string): string {
@@ -62,10 +63,15 @@ export async function downloadMedia(
     audio: "mp3",
   };
 
-  const isHttp = src.startsWith("http://") || src.startsWith("https://");
-  const ext = isHttp
-    ? extensionFromUrl(src)
-    : extensionFromDataUrl(src);
+  // fork-only (media links): an /api/media link is fetched like an http URL; its extension
+  // comes from the response's content type.
+  const isLink = isMediaLink(src);
+  const isHttp = isLink || src.startsWith("http://") || src.startsWith("https://");
+  const ext = isLink
+    ? "bin"
+    : isHttp
+      ? extensionFromUrl(src)
+      : extensionFromDataUrl(src);
   const finalExt = ext === "bin" ? fallbackExt[mediaType] : ext;
   const finalName = filename
     ? `${filename}.${finalExt}`
@@ -80,7 +86,8 @@ export async function downloadMedia(
       }
       const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
-      triggerDownload(blobUrl, finalName);
+      const typedExt = isLink && blob.type ? extensionFromDataUrl(`data:${blob.type};`) : "bin";
+      triggerDownload(blobUrl, typedExt !== "bin" ? finalName.replace(/\.[^.]+$/, `.${typedExt}`) : finalName);
       URL.revokeObjectURL(blobUrl);
     } catch (error) {
       console.error("Failed to download:", error);

@@ -9,7 +9,7 @@ import json
 import os
 import sys
 
-LIB = r"D:\Files\branch.studio\nano-banana-photocraft\lib"
+LIB = os.path.join(os.path.expanduser("~"), "Files", "branch.studio", "nano-banana-photocraft", "lib")  # ~/Files is D:\Files on the PC
 
 job = json.load(open(sys.argv[1], encoding="utf-8"))
 if len(job["images"]) < 2:

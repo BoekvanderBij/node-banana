@@ -24,6 +24,8 @@ export { ScriptNode } from "./ScriptNode"; // fork-only: claude-canvas
 export { MaskChangesNode } from "./MaskChangesNode"; // fork-only: claude-canvas
 export { CropBoxNode } from "./CropBoxNode"; // fork-only: claude-canvas
 export { PasteBackNode } from "./PasteBackNode"; // fork-only: claude-canvas
+export { NoteNode } from "./NoteNode"; // fork-only: claude-canvas
+export { PagePreviewNode } from "./PagePreviewNode"; // fork-only: claude-canvas
 export { GifEncoderNode } from "./GifEncoderNode";
 export { RouterNode } from "./RouterNode";
 export { SwitchNode } from "./SwitchNode";

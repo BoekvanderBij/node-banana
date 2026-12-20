@@ -10,6 +10,7 @@ const reactFlow = vi.hoisted(() => ({
 
 vi.mock("@xyflow/react", () => ({
   useReactFlow: () => reactFlow,
+  useStoreApi: () => ({ getState: () => ({ minZoom: 0.1, maxZoom: 16 }) }),
 }));
 
 describe("useWheelPanZoom", () => {

@@ -27,6 +27,7 @@ import type {
 } from "@/lib/comfy/types";
 import type { ComfyAppNodeData } from "@/types";
 import { downloadMedia } from "@/utils/downloadMedia";
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 
 type ComfyAppNodeType = Node<ComfyAppNodeData, "comfyApp">;
 
@@ -531,7 +532,7 @@ function Rendering({ livePreview }: { livePreview: string | null }) {
     <div className="relative w-full h-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={livePreview}
+        src={displaySrc(livePreview)}
         alt="Rendering"
         // Each frame replaces the last; a fade would cross-blend two states of
         // the same image into something neither of them looked like.
@@ -610,6 +611,6 @@ function Preview({
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={preview.value} alt={preview.label} className="w-full h-full object-contain" />
+    <img src={displaySrc(preview.value)} alt={preview.label} className="w-full h-full object-contain" />
   );
 }

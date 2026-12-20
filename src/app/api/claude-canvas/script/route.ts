@@ -3,6 +3,8 @@ import { spawn } from "child_process";
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
+import { parseMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
+import { readMediaLink } from "@/lib/server/resolveMediaLinks";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,7 +52,12 @@ async function listScripts(): Promise<ScriptMeta[]> {
 async function toFile(src: string, dir: string, i: number): Promise<string> {
   let buf: Buffer;
   let ext = "png";
-  if (src.startsWith("data:")) {
+  if (parseMediaLink(src)) {
+    // fork-only (media links): the stored file itself, straight from disk.
+    const { media, buffer } = await readMediaLink(src);
+    buf = buffer;
+    ext = media.ext === "jpeg" ? "jpg" : media.ext;
+  } else if (src.startsWith("data:")) {
     const [head, b64] = src.split(",", 2);
     ext = (head.match(/image\/(\w+)/)?.[1] ?? "png").replace("jpeg", "jpg");
     buf = Buffer.from(b64, "base64");
@@ -82,6 +89,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: `No script ${name}.py in claude-canvas/scripts.` }, { status: 404 });
   }
 
+  // A script may ask for a longer limit in its header ("timeout": seconds, at most 15 min), e.g. one that waits on an API.
+  const header = (await fs.readFile(scriptPath, "utf-8")).match(/^#\s*nb-script:\s*(\{.*\})\s*$/m);
+  let timeoutMs = TIMEOUT_MS;
+  try {
+    const t = Number(header ? JSON.parse(header[1]).timeout : NaN);
+    if (t > 0) timeoutMs = Math.min(t, 900) * 1000;
+  } catch { /* keep the default */ }
+
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "nb-script-"));
   try {
     const inputs = await Promise.all((body.images ?? []).map((src, i) => toFile(src, work, i)));
@@ -95,7 +110,7 @@ export async function POST(request: NextRequest) {
       const child = spawn(PYTHON, ["-I", scriptPath, jobFile], { cwd: work, windowsHide: true });
       let stdout = "";
       let stderr = "";
-      const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
+      const timer = setTimeout(() => child.kill(), timeoutMs);
       child.stdout.on("data", (d) => (stdout += d));
       child.stderr.on("data", (d) => (stderr += d));
       child.on("close", (code) => {

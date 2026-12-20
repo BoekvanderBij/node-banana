@@ -27,11 +27,14 @@ import {
   MaskChangesNodeData,
   CropBoxNodeData,
   PasteBackNodeData,
+  NoteNodeData,
   GifEncoderNodeData,
   RouterNodeData,
   SwitchNodeData,
   ConditionalSwitchNodeData,
   GLBViewerNodeData,
+  SceneCameraNodeData, // fork-only: 3D camera node
+  PhotoCraftLinkNodeData, // fork-only: PhotoCraft live link
   ComfyAppNodeData,
   WorkflowNodeData,
   GroupColor,
@@ -40,6 +43,7 @@ import {
 } from "@/types";
 import { loadGenerateImageDefaults, loadNodeDefaults } from "./localStorage";
 import { getEasingBezier } from "@/lib/easing-presets";
+import { PHOTOCRAFT_LINK_DEFAULTS } from "@/claude-canvas/photocraftLink/photocraftLinkNode"; // fork-only: PhotoCraft live link
 
 /**
  * Default dimensions for each node type.
@@ -72,11 +76,15 @@ export const defaultNodeDimensions: Record<NodeType, { width: number; height: nu
   maskChanges: { width: 420, height: 600 }, // fork-only: claude-canvas
   cropBox: { width: 440, height: 480 }, // fork-only: claude-canvas
   pasteBack: { width: 340, height: 400 }, // fork-only: claude-canvas
+  note: { width: 260, height: 260 }, // fork-only: claude-canvas
+  pagePreview: { width: 960, height: 1200 }, // fork-only: claude-canvas
   gifEncoder: { width: 480, height: 380 },
   router: { width: 200, height: 80 },
   switch: { width: 220, height: 120 },
   conditionalSwitch: { width: 260, height: 180 },
   glbViewer: { width: 360, height: 380 },
+  sceneCamera: { width: 640, height: 620 }, // fork-only: 3D camera node
+  photocraftLink: { width: 340, height: 420 }, // fork-only: PhotoCraft live link
   comfyApp: { width: 320, height: 340 },
 };
 
@@ -397,6 +405,10 @@ export const createDefaultNodeData = (type: NodeType): WorkflowNodeData => {
       } as CropBoxNodeData;
     case "pasteBack": // fork-only: claude-canvas
       return { feather: 30, align: true, outputImage: null, info: null, status: "idle", error: null } as PasteBackNodeData;
+    case "note": // fork-only: claude-canvas
+      return { text: "", color: "yellow", startEditing: true } as NoteNodeData;
+    case "pagePreview": // fork-only: claude-canvas
+      return {} as WorkflowNodeData;
     case "gifEncoder":
       return {
         clipOrder: [],
@@ -434,6 +446,28 @@ export const createDefaultNodeData = (type: NodeType): WorkflowNodeData => {
           }
         ]
       } as ConditionalSwitchNodeData;
+    case "sceneCamera": // fork-only: 3D camera node
+      return {
+        blendPath: null,
+        productCollections: ["BLIZZARD", "HOSE_AND_WINDOW_KIT"],
+        sceneRef: null,
+        sceneInfo: null,
+        camera: null,
+        passes: [],
+        previewImage: null,
+        roomImage: null,
+        productImage: null,
+        unitImage: null,
+        renderKey: null,
+        renderLogRef: null,
+        jobId: null,
+        progress: 0,
+        message: null,
+        status: "idle",
+        error: null,
+      } as SceneCameraNodeData;
+    case "photocraftLink": // fork-only: PhotoCraft live link
+      return { ...PHOTOCRAFT_LINK_DEFAULTS } as PhotoCraftLinkNodeData;
     case "glbViewer":
       return {
         glbUrl: null,

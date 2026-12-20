@@ -48,6 +48,8 @@ const shortcutGroups: ShortcutGroup[] = [
       { keys: ["V"], description: "Stack selected vertically" },
       { keys: ["H"], description: "Stack selected horizontally" },
       { keys: ["G"], description: "Arrange selected as grid" },
+      { keys: ["F"], description: "Fold the groups of the selected nodes" }, // fork-only (fold groups)
+      { keys: ["Shift", "F"], description: "Fold all groups / unfold all" }, // fork-only (fold groups)
     ],
   },
   {

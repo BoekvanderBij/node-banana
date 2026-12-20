@@ -19,6 +19,7 @@ import {
 } from "@/lib/comfy/server/run";
 import type { ComfyAppDefinition } from "@/lib/comfy/types";
 import { comfyErrorResponse, decodeDataUrl, uploadFilename } from "../shared";
+import { resolveMediaLinks } from "@/lib/server/resolveMediaLinks"; // fork-only (media links)
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export interface ComfyRunResponse {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ComfyRunRequest;
+    const body = (await resolveMediaLinks(await request.json())) as ComfyRunRequest; // fork-only (media links)
     const app = body?.app;
     if (!app?.graph || !Array.isArray(app.inputs)) {
       return NextResponse.json(

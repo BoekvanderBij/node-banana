@@ -15,6 +15,7 @@ import {
   setPending,
   removePending,
 } from "@/store/thumbnailCache";
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 
 type GifEncoderNodeType = Node<GifEncoderNodeData, "gifEncoder">;
 
@@ -76,7 +77,7 @@ function useThumbnailSrc(fullSrc: string | null): string | null {
 function FrameThumbnail({ src, alt }: { src: string; alt: string }) {
   const thumbSrc = useThumbnailSrc(src);
   return (
-    <img src={thumbSrc ?? src} alt={alt} className="w-full h-full object-contain rounded" />
+    <img src={thumbSrc ?? displaySrc(src)} alt={alt} className="w-full h-full object-contain rounded" />
   );
 }
 

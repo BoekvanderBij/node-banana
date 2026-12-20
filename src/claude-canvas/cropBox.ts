@@ -27,8 +27,8 @@ export const NB_ASPECTS: Aspect[] = [
   { name: "4:5", w: 4, h: 5, measured: false },
 ];
 
-export type CropMode = "free" | "snap" | "1:1" | "16:9" | "21:9";
-export const CROP_MODES: CropMode[] = ["free", "snap", "1:1", "16:9", "21:9"];
+export type CropMode = "free" | "snap" | "1:1" | "16:9" | "21:9" | "3:2" | "2:3"; // 2:3 for product close-ups (11 Dec 2026)
+export const CROP_MODES: CropMode[] = ["free", "snap", "1:1", "16:9", "21:9", "3:2", "2:3"];
 
 export function aspectByName(name: string): Aspect | undefined {
   return NB_ASPECTS.find((a) => a.name === name);

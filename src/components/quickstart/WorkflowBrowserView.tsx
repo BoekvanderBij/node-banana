@@ -59,11 +59,11 @@ export function WorkflowBrowserView({
   useEffect(() => {
     const seen = new Set<string>();
     const list = Object.values(loadSaveConfigs())
-      .filter((c) => c.directoryPath && c.lastSavedAt)
-      .sort((a, b) => (b.lastSavedAt ?? 0) - (a.lastSavedAt ?? 0))
+      .filter((c) => c.directoryPath && (c.lastSavedAt || c.lastOpenedAt))
+      .sort((a, b) => Math.max(b.lastSavedAt ?? 0, b.lastOpenedAt ?? 0) - Math.max(a.lastSavedAt ?? 0, a.lastOpenedAt ?? 0))
       .filter((c) => (seen.has(c.directoryPath) ? false : (seen.add(c.directoryPath), true)))
       .slice(0, 8)
-      .map((c) => ({ name: c.name || dirBasename(c.directoryPath), directoryPath: c.directoryPath, relativePath: c.directoryPath, lastModified: c.lastSavedAt as number }));
+      .map((c) => ({ name: c.name || dirBasename(c.directoryPath), directoryPath: c.directoryPath, relativePath: c.directoryPath, lastModified: Math.max(c.lastSavedAt ?? 0, c.lastOpenedAt ?? 0) }));
     setRecent(list);
   }, []);
 
@@ -237,6 +237,14 @@ export function WorkflowBrowserView({
               );
   };
 
+  // fork-only: the Recent block, shown whether or not a workflows folder is set
+  const recentBlock = recent.length > 0 && (
+    <div className="mb-2 pb-2 border-b border-neutral-700/50">
+      <div className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">Recent</div>
+      <div className="flex flex-col gap-0.5">{recent.map((entry) => renderRow(entry))}</div>
+    </div>
+  );
+
   // State A: No default directory configured
   if (defaultDir === null) {
     return (
@@ -246,6 +254,7 @@ export function WorkflowBrowserView({
             <QuickstartBackButton onClick={onBack} />
           </div>
         )}
+        {recentBlock && <div className="w-full max-h-[50vh] overflow-y-auto overscroll-contain">{recentBlock}</div>}
         <div className="flex flex-col items-center gap-4 py-8">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-neutral-700/50 flex items-center justify-center">
@@ -309,12 +318,7 @@ export function WorkflowBrowserView({
 
       {/* Workflow list */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-2">
-        {recent.length > 0 && (
-          <div className="mb-2 pb-2 border-b border-neutral-700/50">
-            <div className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">Recent</div>
-            <div className="flex flex-col gap-0.5">{recent.map((entry) => renderRow(entry))}</div>
-          </div>
-        )}
+        {recentBlock}
         {recent.length > 0 && (
           <div className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wide text-neutral-500">In this folder</div>
         )}

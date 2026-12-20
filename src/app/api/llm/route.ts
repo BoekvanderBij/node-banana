@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { LLMGenerateRequest, LLMGenerateResponse, LLMModelType } from "@/types";
 import { logger } from "@/utils/logger";
+import { resolveMediaLinks } from "@/lib/server/resolveMediaLinks"; // fork-only (media links)
 
 export const maxDuration = 60; // 1 minute timeout
 
@@ -298,7 +299,7 @@ export async function POST(request: NextRequest) {
     const openaiApiKey = request.headers.get("X-OpenAI-API-Key");
     const anthropicApiKey = request.headers.get("X-Anthropic-API-Key");
 
-    const body: LLMGenerateRequest = await request.json();
+    const body: LLMGenerateRequest = await resolveMediaLinks(await request.json()); // fork-only (media links)
     const {
       prompt,
       images,

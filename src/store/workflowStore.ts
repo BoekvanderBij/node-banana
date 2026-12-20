@@ -1,4 +1,4 @@
-import { create, StateCreator } from "zustand";
+import { create, StateCreator, type StoreApi, type UseBoundStore } from "zustand";
 import { useShallow } from "zustand/shallow";
 import {
   Connection,
@@ -16,6 +16,7 @@ import {
   NanoBananaNodeData,
   OutputGalleryNodeData,
   SplitGridNodeData,
+  SceneCameraNodeData, // fork-only: 3D camera node
   WorkflowNodeData,
   ImageHistoryItem,
   NodeGroup,
@@ -30,11 +31,12 @@ import {
 import { UndoManager, UndoSnapshot, clonePreservingStrings } from "./undoHistory";
 import { useToast } from "@/components/Toast";
 import { logger } from "@/utils/logger";
-import { externalizeWorkflowMedia, hydrateWorkflowMedia } from "@/utils/mediaStorage";
+import { externalizeWorkflowMedia, hydrateWorkflowMedia, linkSavedMedia } from "@/utils/mediaStorage"; // fork-only (media links): linkSavedMedia
 import { EditOperation, applyEditOperations as executeEditOps } from "@/lib/chat/editOperations";
 import { findNearestFreePosition } from "@/utils/spatialLayout";
 import {
   loadSaveConfigs,
+  markWorkflowOpened, // fork-only
   saveSaveConfig,
   loadWorkflowCostData,
   saveWorkflowCostData,
@@ -78,6 +80,7 @@ import {
 import type { SplitGridTemplate } from "@/types";
 import { evaluateRule } from "./utils/ruleEvaluation";
 import { computeDimmedNodes } from "./utils/dimmingUtils";
+import { routeImageConnection, migrateImageSlots } from "@/claude-canvas/imageSlots"; // fork-only
 import {
   executeAnnotation,
   executeArray,
@@ -99,6 +102,8 @@ import {
   executeRemoveBackground,
   executeImageResize,
   executeScript,
+  executeSceneCamera, // fork-only: 3D camera node
+  executePhotoCraftLink, // fork-only: PhotoCraft live link
   executeMaskChanges, // fork-only: claude-canvas
   executeCropBox, // fork-only: claude-canvas
   executePasteBack, // fork-only: claude-canvas
@@ -156,6 +161,18 @@ function saveLogSession(): void {
 }
 
 export type EdgeStyle = "angular" | "curved";
+
+/** fork-only (claude-canvas): one image per input; see claude-canvas/imageSlots.ts. */
+function routeImageWire(
+  connection: Connection,
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  overrides?: Record<string, unknown>
+): { connection: Connection | null; edges: WorkflowEdge[] } {
+  if (overrides?.isLoop) return { connection, edges };
+  const r = routeImageConnection(connection, nodes, edges);
+  return { connection: r.connection, edges: r.remove.length ? edges.filter((e) => !r.remove.includes(e.id)) : edges };
+}
 
 function buildConnectionEdgeData(
   connection: Connection,
@@ -279,6 +296,8 @@ interface WorkflowStore {
   onConnect: (connection: Connection, edgeDataOverrides?: Record<string, unknown>) => void;
   addEdgeWithType: (connection: Connection, edgeType: string, edgeDataOverrides?: Record<string, unknown>) => void;
   removeEdge: (edgeId: string) => void;
+  /** fork-only (claude-canvas): move a wire's end to another input; the same rules as a new wire (imageSlots.ts). */
+  reconnectEdge: (edgeId: string, connection: Connection, edgeDataOverrides?: Record<string, unknown>) => void;
   toggleEdgePause: (edgeId: string) => void;
   setLoopCount: (edgeId: string, count: number) => void;
 
@@ -296,6 +315,13 @@ interface WorkflowStore {
   toggleGroupLock: (groupId: string) => void;
   moveGroupNodes: (groupId: string, delta: { x: number; y: number }) => void;
   setNodeGroupId: (nodeId: string, groupId: string | undefined) => void;
+  // fork-only (fold groups): fold state is saved in groups[id].collapsed; the box is display-only
+  setGroupCollapsed: (groupId: string, collapsed: boolean) => void;
+  setAllGroupsCollapsed: (collapsed: boolean, only?: string[]) => void;
+  /** Moves the group frame and all its members by the same delta (one undo step when checkpoint). */
+  moveGroup: (groupId: string, delta: { x: number; y: number }, options?: { checkpoint?: boolean }) => void;
+  /** Runs the group's members with executeSelectedNodes (dependency order). */
+  runGroup: (groupId: string) => Promise<void>;
 
   // Split grid operations
   /**
@@ -356,6 +382,7 @@ interface WorkflowStore {
   saveDirectoryPath: string | null;
   generationsPath: string | null;
   lastSavedAt: number | null;
+  lastSaveError: string | null; // fork-only (20 Dec 2026): set while the last save failed, with the step it broke at
   hasUnsavedChanges: boolean;
   autoSaveEnabled: boolean;
   isSaving: boolean;
@@ -525,6 +552,8 @@ export { GROUP_COLORS } from "./utils/nodeDefaults";
 const IMAGE_SOURCE_NODE_TYPES = new Set<string>([
   "imageInput", "annotation", "nanoBanana", "glbViewer", "videoFrameGrab", "removeBackground",
   "imageResize", "gifEncoder", "script", "maskChanges", "cropBox", "pasteBack",
+  "sceneCamera", // fork-only: 3D camera node
+  "photocraftLink", // fork-only: PhotoCraft live link
 ]);
 
 /**
@@ -676,6 +705,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
   saveDirectoryPath: null,
   generationsPath: null,
   lastSavedAt: null,
+  lastSaveError: null,
   hasUnsavedChanges: false,
   autoSaveEnabled: true,
   isSaving: false,
@@ -991,10 +1021,14 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
     }
   },
 
-  onConnect: (connection: Connection, edgeDataOverrides?: Record<string, unknown>) => {
+  onConnect: (requested: Connection, edgeDataOverrides?: Record<string, unknown>) => {
     pushUndoCheckpoint(get, set);
     set((state) => {
-      const baseData = buildConnectionEdgeData(connection, state.nodes, state.edges);
+      const routed = routeImageWire(requested, state.nodes, state.edges as WorkflowEdge[], edgeDataOverrides); // fork-only
+      if (!routed.connection) return {};
+      const connection = routed.connection;
+      const current = routed.edges;
+      const baseData = buildConnectionEdgeData(connection, state.nodes, current);
       const newEdge = {
         ...connection,
         id: `edge-${connection.source}-${connection.target}-${connection.sourceHandle || "default"}-${connection.targetHandle || "default"}`,
@@ -1002,7 +1036,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       };
       // Cast needed: React Flow's Edge<T> types data as T | undefined, but addEdge expects data to be defined
       return {
-        edges: addEdge(newEdge, state.edges as never) as WorkflowEdge[],
+        edges: addEdge(newEdge, current as never) as WorkflowEdge[],
         hasUnsavedChanges: true,
       };
     });
@@ -1010,10 +1044,14 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
     get().recomputeDimmedNodes();
   },
 
-  addEdgeWithType: (connection: Connection, edgeType: string, edgeDataOverrides?: Record<string, unknown>) => {
+  addEdgeWithType: (requested: Connection, edgeType: string, edgeDataOverrides?: Record<string, unknown>) => {
     pushUndoCheckpoint(get, set);
     set((state) => {
-      const baseData = buildConnectionEdgeData(connection, state.nodes, state.edges);
+      const routed = routeImageWire(requested, state.nodes, state.edges as WorkflowEdge[], edgeDataOverrides); // fork-only
+      if (!routed.connection) return {};
+      const connection = routed.connection;
+      const current = routed.edges;
+      const baseData = buildConnectionEdgeData(connection, state.nodes, current);
       const newEdge = {
         ...connection,
         id: `edge-${connection.source}-${connection.target}-${connection.sourceHandle || "default"}-${connection.targetHandle || "default"}`,
@@ -1021,7 +1059,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         data: edgeDataOverrides ? { ...baseData, ...edgeDataOverrides } : baseData,
       };
       return {
-        edges: addEdge(newEdge, state.edges as never) as WorkflowEdge[],
+        edges: addEdge(newEdge, current as never) as WorkflowEdge[],
         hasUnsavedChanges: true,
       };
     });
@@ -1043,6 +1081,35 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       }
     }
     get().incrementManualChangeCount();
+  },
+
+  // fork-only (claude-canvas, 15 Dec 2026): a wire end dragged to another input. The old wire comes out, the moved one
+  // goes in by the same rules as a new wire (replace a filled input, append on the empty one), keeping its data.
+  reconnectEdge: (edgeId: string, requested: Connection, edgeDataOverrides?: Record<string, unknown>) => {
+    const old = get().edges.find((e) => e.id === edgeId);
+    if (!old) return;
+    const same = (a?: string | null, b?: string | null) => (a || null) === (b || null);
+    if (old.source === requested.source && old.target === requested.target &&
+      same(old.sourceHandle, requested.sourceHandle) && same(old.targetHandle, requested.targetHandle)) return;
+    pushUndoCheckpoint(get, set);
+    set((state) => {
+      const rest = (state.edges as WorkflowEdge[]).filter((e) => e.id !== edgeId);
+      const routed = routeImageWire(requested, state.nodes, rest, edgeDataOverrides);
+      if (!routed.connection) return { edges: rest, hasUnsavedChanges: true }; // that output already fills that input
+      const connection = routed.connection;
+      const { isLoop: _l, loopCount: _c, ...oldData } = (old.data || {}) as Record<string, unknown>;
+      const data = { ...oldData, ...buildConnectionEdgeData(connection, state.nodes, routed.edges), ...(edgeDataOverrides || {}) };
+      const moved = {
+        ...old,
+        ...connection,
+        id: `edge-${connection.source}-${connection.target}-${connection.sourceHandle || "default"}-${connection.targetHandle || "default"}`,
+        data,
+      };
+      return { edges: addEdge(moved, routed.edges as never) as WorkflowEdge[], hasUnsavedChanges: true };
+    });
+    clearStaleInputImages([old], get);
+    get().incrementManualChangeCount();
+    get().recomputeDimmedNodes();
   },
 
   toggleEdgePause: (edgeId: string) => {
@@ -1111,6 +1178,12 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
     const newNodes: WorkflowNode[] = clipboard.nodes.map((node) => {
       const defaults = defaultNodeDimensions[node.type as NodeType] || { width: 300, height: 280 };
       let data = clonePreservingStrings(node.data) as WorkflowNodeData;
+
+      // fork-only: 3D camera node. A copy never follows the original's Blender job.
+      if (node.type === "sceneCamera") {
+        const cam = data as SceneCameraNodeData;
+        data = { ...cam, jobId: null, progress: 0, message: null, status: cam.status === "loading" ? "idle" : cam.status } as WorkflowNodeData;
+      }
 
       // A pasted splitGrid must not keep driving the original's cell nodes:
       // remap tracked cell ids when the cells were copied along, otherwise
@@ -1380,6 +1453,67 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       ) as WorkflowNode[],
       hasUnsavedChanges: true,
     }));
+  },
+
+  // fork-only (fold groups): folding is a view change (no undo step). Members that were selected
+  // are deselected, so a hidden node can never be deleted, copied or stacked by a shortcut.
+  setGroupCollapsed: (groupId: string, collapsed: boolean) => {
+    get().setAllGroupsCollapsed(collapsed, [groupId]);
+  },
+
+  setAllGroupsCollapsed: (collapsed: boolean, only?: string[]) => {
+    set((state) => {
+      const ids = (only ?? Object.keys(state.groups)).filter(
+        (id) => state.groups[id] && !!state.groups[id].collapsed !== collapsed
+      );
+      if (ids.length === 0) return {};
+      const groups = { ...state.groups };
+      for (const id of ids) {
+        const { collapsed: _drop, ...rest } = groups[id];
+        groups[id] = collapsed ? { ...rest, collapsed: true } : rest;
+      }
+      const folding = new Set(collapsed ? ids : []);
+      const nodes = folding.size
+        ? (state.nodes.map((n) =>
+            n.selected && n.groupId && folding.has(n.groupId) ? { ...n, selected: false } : n
+          ) as WorkflowNode[])
+        : state.nodes;
+      return { groups, nodes, hasUnsavedChanges: true };
+    });
+  },
+
+  moveGroup: (groupId: string, delta: { x: number; y: number }, options?: { checkpoint?: boolean }) => {
+    const group = get().groups[groupId];
+    if (!group || (delta.x === 0 && delta.y === 0)) return;
+    if (options?.checkpoint) pushUndoCheckpoint(get, set);
+    set((state) => ({
+      groups: {
+        ...state.groups,
+        [groupId]: {
+          ...state.groups[groupId],
+          position: { x: group.position.x + delta.x, y: group.position.y + delta.y },
+        },
+      },
+      nodes: state.nodes.map((node) =>
+        node.groupId === groupId
+          ? { ...node, position: { x: node.position.x + delta.x, y: node.position.y + delta.y } }
+          : node
+      ) as WorkflowNode[],
+      hasUnsavedChanges: true,
+    }));
+  },
+
+  runGroup: async (groupId: string) => {
+    const state = get();
+    if (!state.groups[groupId]) return;
+    const ids = state.nodes.filter((n) => n.groupId === groupId).map((n) => n.id);
+    if (ids.length === 0) return;
+    // Same rule as running a selection: nothing starts while another run is going.
+    if (state.isRunning) {
+      useToast.getState().show("A run is already going. Run the group when it has finished.", "warning");
+      return;
+    }
+    await get().executeSelectedNodes(ids);
   },
 
   materializeSplitGridCells: (nodeId: string, options?: { force?: boolean; template?: SplitGridTemplate }) => {
@@ -1831,6 +1965,12 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           case "script":
             await executeScript(executionCtx);
             break;
+          case "sceneCamera": // fork-only: 3D camera node
+            await executeSceneCamera(executionCtx);
+            break;
+          case "photocraftLink": // fork-only: PhotoCraft live link
+            await executePhotoCraftLink(executionCtx);
+            break;
           case "maskChanges": // fork-only: claude-canvas
             await executeMaskChanges(executionCtx);
             break;
@@ -2229,6 +2369,21 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
         finishRun();
         if (nodeRuns.size === 0) await logger.endSession();
         return;
+      } else if (node.type === "sceneCamera") { // fork-only: 3D camera node
+        await executeSceneCamera(executionCtx);
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
+        return;
+      } else if (node.type === "photocraftLink") { // fork-only: PhotoCraft live link
+        await executePhotoCraftLink(executionCtx);
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
+        return;
+      } else if (node.type === "annotation") { // fork-only: a paint node runs on its own too (11 Dec 2026)
+        await executeAnnotation(executionCtx);
+        finishRun();
+        if (nodeRuns.size === 0) await logger.endSession();
+        return;
       } else if (node.type === "gifEncoder") {
         await executeGifEncoder(executionCtx);
         finishRun();
@@ -2430,6 +2585,12 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           break;
         case "script":
           await executeScript(executionCtx);
+          break;
+        case "sceneCamera": // fork-only: 3D camera node
+          await executeSceneCamera(executionCtx);
+          break;
+        case "photocraftLink": // fork-only: PhotoCraft live link
+          await executePhotoCraftLink(executionCtx);
           break;
         case "maskChanges": // fork-only: claude-canvas
           await executeMaskChanges(executionCtx);
@@ -2642,6 +2803,9 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       return edge;
     });
 
+    // fork-only (claude-canvas): wires sharing one image input are spread over image 1, 2, 3
+    workflow.edges = migrateImageSlots(workflow.nodes, workflow.edges);
+
     // Deduplicate edges by ID (keep the last occurrence, which is the most recent)
     const edgeById = new Map<string, WorkflowEdge>();
     for (const edge of workflow.edges) {
@@ -2663,6 +2827,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
     // Determine the workflow directory path (passed in, from saved config, or embedded in legacy workflow JSON)
     const directoryPath = workflowPath || savedConfig?.directoryPath || workflow.directoryPath || null;
+    if (workflow.id && directoryPath) markWorkflowOpened(workflow.id, workflow.name, directoryPath); // fork-only: Recent
 
     // Hydrate media if we have a directory path and the workflow has media refs
     let hydratedWorkflow = workflow;
@@ -2702,6 +2867,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       workflowId: workflow.id || null,
       workflowName: workflow.name,
       saveDirectoryPath: directoryPath || null,
+      lastSaveError: null,
       // fork-only: a project this browser has not saved before (made on disk, opened by path)
       // has no saved config; without this the history arrows could not load anything.
       generationsPath: savedConfig?.generationsPath || (directoryPath ? `${directoryPath}${directoryPath.includes("\\") ? "\\" : "/"}generations` : null),
@@ -2764,6 +2930,7 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       saveDirectoryPath: null,
       generationsPath: null,
       lastSavedAt: null,
+      lastSaveError: null,
       hasUnsavedChanges: false,
       // Reset cost tracking
       incurredCost: 0,
@@ -2863,6 +3030,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
     set({ isSaving: true });
 
+    // fork-only (20 Dec 2026): the step the save is at, so a failure says where it broke.
+    let stage = "waiting for image saves";
     try {
       // Wait for any pending image/video saves to complete so their IDs are synced
       // This prevents saving workflows with temporary IDs that don't match saved files
@@ -2926,19 +3095,25 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
       // If external media storage is enabled, externalize media before saving
       if (useExternalImageStorage) {
+        stage = "writing images to the project folder";
         workflow = await externalizeWorkflowMedia(workflow, saveDirectoryPath);
       }
+
+      stage = "packing the project file";
+      const requestBody = JSON.stringify({
+        directoryPath: saveDirectoryPath,
+        filename: workflowName,
+        workflow,
+      });
+      stage = "sending the project file to the server";
 
       const response = await fetch("/api/workflow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          directoryPath: saveDirectoryPath,
-          filename: workflowName,
-          workflow,
-        }),
+        body: requestBody,
       });
 
+      stage = `reading the server's answer (HTTP ${response.status})`;
       const result = await response.json();
 
       if (result.success) {
@@ -2965,8 +3140,10 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           const STRING_REF_FIELDS = [
             'imageRef', 'sourceImageRef', 'outputImageRef', 'imageARef', 'imageBRef',
             'capturedImageRef', 'videoRef', 'outputVideoRef', 'audioFileRef', 'outputAudioRef',
+            'autoMaskRef', 'matchedRef', 'originalRef', // fork-only (media links)
+            'previewImageRef', 'roomImageRef', 'productImageRef', 'unitImageRef', // fork-only: 3D camera node
           ] as const;
-          const ARRAY_REF_FIELDS = ['inputImageRefs', 'imageRefs', 'videoRefs'] as const;
+          const ARRAY_REF_FIELDS = ['inputImageRefs', 'imageRefs', 'videoRefs', 'outputImageRefs'] as const; // fork-only (media links): outputImageRefs
 
           // Index the externalized refs by node id (not array position) so the
           // merge is robust to nodes added/removed/reordered during the save.
@@ -2974,6 +3151,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           for (const externalizedNode of workflow.nodes) {
             extRefsById.set(externalizedNode.id, externalizedNode.data as Record<string, unknown>);
           }
+          // fork-only (media links): the data each node had when it was handed to the save
+          const savedDataById = new Map(savedNodesSnapshot.map((n) => [n.id, n.data as Record<string, unknown>]));
 
           // Merge refs into the LIVE nodes so concurrent edits are preserved;
           // nodes that don't have externalized refs (e.g. added mid-save) are
@@ -2990,6 +3169,9 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
             for (const key of ARRAY_REF_FIELDS) {
               if (Array.isArray(extData[key])) { mergedData[key] = extData[key]; touched = true; }
             }
+            // fork-only (media links): saved data URLs become their links (frees the memory)
+            const linked = linkSavedMedia(node.type ?? "", mergedData, savedDataById.get(node.id), extData, saveDirectoryPath);
+            if (linked !== mergedData) return { ...node, data: linked as WorkflowNodeData } as WorkflowNode;
             return touched ? ({ ...node, data: mergedData as WorkflowNodeData } as WorkflowNode) : node;
           });
 
@@ -3010,6 +3192,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
           });
         }
 
+        set({ lastSaveError: null });
+
         // Update localStorage
         saveSaveConfig({
           workflowId,
@@ -3022,16 +3206,17 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
         return true;
       } else {
-        useToast.getState().show(`Auto-save failed: ${result.error}`, "error");
+        const msg = `the server refused the project file: ${result.error}`;
+        console.error("[Node Banana] save failed:", msg);
+        set({ lastSaveError: msg });
+        useToast.getState().show(`Save failed: ${msg}`, "error");
         return false;
       }
     } catch (error) {
-      useToast
-        .getState()
-        .show(
-          `Auto-save failed: ${error instanceof Error ? error.message : "Unknown error"}`,
-          "error"
-        );
+      const msg = `${stage}: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+      console.error("[Node Banana] save failed while", msg, error);
+      set({ lastSaveError: msg });
+      useToast.getState().show(`Save failed while ${msg}`, "error");
       return false;
     } finally {
       set({ isSaving: false });
@@ -3330,7 +3515,42 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
 });
 
-export const useWorkflowStore = create<WorkflowStore>()(workflowStoreImpl);
+// fork-only (15 Dec 2026): one store per page, also across hot reloads. When this file (or one it
+// imports) changes while a tab is open, the module runs again; a second store would leave the canvas
+// on an empty "Untitled" while Claude's ops still talk to the first one. So the page keeps its first
+// store, and reloads itself once nothing is running (saving first), so the new code takes over and
+// TabRestore reopens the project from disk. (A change to a module outside this file's imports, such as
+// claude-canvas/ImageFit.tsx, does not trigger this: its old timer keeps running until the tab reloads; the same holds for claude-canvas/ops.ts. 16 Dec)
+type WorkflowStoreHook = UseBoundStore<StoreApi<WorkflowStore>>;
+const hot = globalThis as unknown as { __nbWorkflowStore?: WorkflowStoreHook };
+const previousStore = typeof window !== "undefined" ? hot.__nbWorkflowStore : undefined;
+export const useWorkflowStore: WorkflowStoreHook = previousStore ?? create<WorkflowStore>()(workflowStoreImpl);
+if (typeof window !== "undefined") {
+  hot.__nbWorkflowStore = useWorkflowStore;
+  if (previousStore) reloadWhenIdle(useWorkflowStore);
+}
+
+function reloadWhenIdle(store: WorkflowStoreHook) {
+  const w = window as unknown as { __nbReloadPending?: boolean };
+  if (w.__nbReloadPending) return;
+  w.__nbReloadPending = true;
+  console.info("[Node Banana] code changed: reloading once nothing is running");
+  const tick = async () => {
+    const s = store.getState();
+    if (s.isRunning) return void setTimeout(tick, 1000);
+    // fork-only (20 Dec 2026): a reload reopens the file on disk, so it waits until the canvas is
+    // saved. Before, a failed save (false, not thrown) still reloaded and the unsaved work was gone.
+    if (s.hasUnsavedChanges) {
+      const ok = s.saveDirectoryPath ? await s.saveToFile().catch(() => false) : false;
+      if (!ok) {
+        console.warn("[Node Banana] new code waits: the canvas has changes that are not saved. Reload by hand after a save works.");
+        return void setTimeout(tick, 15000);
+      }
+    }
+    window.location.reload();
+  };
+  setTimeout(tick, 300);
+}
 
 /**
  * Stable hook for provider API keys.

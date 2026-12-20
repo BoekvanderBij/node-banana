@@ -127,13 +127,18 @@ export function EditableEdge({
       return [path, lx, ly] as [string, number, number];
     }
 
+    // fork-only: a perfectly level edge has a zero-height bounding box, and the shared
+    // objectBoundingBox gradient then paints nothing (SVG spec), so the wire vanished.
+    // Half a pixel of rise keeps it drawn.
+    const levelTargetY = Math.abs(targetY - sourceY) < 0.5 ? targetY + 0.5 : targetY;
+
     if (edgeStyle === "curved") {
       return getBezierPath({
         sourceX,
         sourceY,
         sourcePosition,
         targetX,
-        targetY,
+        targetY: levelTargetY,
         targetPosition,
         curvature: 0.25,
       });
@@ -143,7 +148,7 @@ export function EditableEdge({
         sourceY,
         sourcePosition,
         targetX,
-        targetY,
+        targetY: levelTargetY,
         targetPosition,
         borderRadius: 8,
         offset: offsetX,

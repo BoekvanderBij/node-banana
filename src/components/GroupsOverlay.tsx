@@ -34,7 +34,7 @@ interface GroupBackgroundProps {
 function GroupBackground({ groupId }: GroupBackgroundProps) {
   const group = useWorkflowStore((state) => state.groups[groupId]);
 
-  if (!group) return null;
+  if (!group || group.collapsed) return null; // fork-only (fold groups): the fold box draws instead
 
   const bgColor = GROUP_COLORS[group.color];
 
@@ -66,7 +66,7 @@ const GroupControls = memo(function GroupControls({
   zoom,
   showInteractiveControls,
 }: GroupControlsProps) {
-  const { group, updateGroup, deleteGroup, moveGroupNodes, toggleGroupLock } =
+  const { group, updateGroup, deleteGroup, moveGroupNodes, toggleGroupLock, setGroupCollapsed, setAllGroupsCollapsed, runGroup, isRunning } =
     useWorkflowStore(
       useShallow((state) => ({
         group: state.groups[groupId],
@@ -74,6 +74,11 @@ const GroupControls = memo(function GroupControls({
         deleteGroup: state.deleteGroup,
         moveGroupNodes: state.moveGroupNodes,
         toggleGroupLock: state.toggleGroupLock,
+        // fork-only (fold groups)
+        setGroupCollapsed: state.setGroupCollapsed,
+        setAllGroupsCollapsed: state.setAllGroupsCollapsed,
+        runGroup: state.runGroup,
+        isRunning: state.isRunning,
       }))
     );
 
@@ -296,7 +301,7 @@ const GroupControls = memo(function GroupControls({
     };
   }, [isResizing, resizeHandle, groupId, updateGroup, zoom]);
 
-  if (!group) return null;
+  if (!group || group.collapsed) return null; // fork-only (fold groups): the fold box has its own header
 
   const bgColor = GROUP_COLORS[group.color];
 
@@ -370,6 +375,31 @@ const GroupControls = memo(function GroupControls({
                 </span>
               )}
             </div>
+
+            {/* fork-only (fold groups): fold and run-group buttons — omitted in overview mode */}
+            {showInteractiveControls && (
+              <>
+                <button
+                  onClick={(e) => { e.stopPropagation(); setGroupCollapsed(groupId, true); }}
+                  className="w-6 h-6 rounded-md flex items-center justify-center text-white/70 hover:bg-white/20 transition-colors"
+                  title="Fold group (F with its nodes selected)"
+                  aria-label="Fold group"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4" />
+                  </svg>
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); void runGroup(groupId); }}
+                  disabled={isRunning}
+                  className="w-6 h-6 rounded-md flex items-center justify-center text-white/70 hover:bg-white/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={isRunning ? "A run is already going" : "Run all nodes in this group, in order"}
+                  aria-label="Run group"
+                >
+                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                </button>
+              </>
+            )}
 
             {/* Three-dot menu toggle — omitted in overview mode */}
             {showInteractiveControls && <div className="relative group-interactive-controls">
@@ -492,6 +522,20 @@ const GroupControls = memo(function GroupControls({
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
                     )}
+                  </button>
+
+                  {/* fork-only (fold groups): fold all / unfold all */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setAllGroupsCollapsed(true); setShowMenu(false); }}
+                    className="flex items-center gap-2 px-3 py-1.5 w-full hover:bg-white/10 text-xs text-white/80 transition-colors"
+                  >
+                    <span>Fold all groups</span>
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setAllGroupsCollapsed(false); setShowMenu(false); }}
+                    className="flex items-center gap-2 px-3 py-1.5 w-full hover:bg-white/10 text-xs text-white/80 transition-colors"
+                  >
+                    <span>Unfold all groups</span>
                   </button>
 
                   {/* Delete row */}

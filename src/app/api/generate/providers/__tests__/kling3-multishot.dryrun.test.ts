@@ -55,3 +55,19 @@ describe("first-frame video models", () => {
     });
   }
 });
+
+// fork-only (13 Dec 2026): HappyHorse 1.1 takes the first frame as an image_urls array of one
+describe("happyhorse-1-1/image-to-video", () => {
+  it("sends image_urls as an array with resolution and an integer duration", async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (String(url).includes("upload")) return new Response(JSON.stringify({ code: 200, success: true, data: { downloadUrl: "https://example.test/f.png", fileUrl: "https://example.test/f.png" } }), { status: 200 });
+      return new Response(JSON.stringify({ code: 200, data: { taskId: "dry" } }), { status: 200 });
+    }));
+    await submitKieTask("t", "key", { model: { id: "happyhorse-1-1/image-to-video", provider: "kie" }, prompt: "test", parameters: { resolution: "1080p", duration: 4 }, dynamicInputs: { image_urls: ["data:image/png;base64,iVBORw0KGgo="] } } as never);
+    const create = calls.find((c) => c.url.includes("createTask"));
+    console.log(JSON.stringify(create?.body));
+    expect(create?.body).toMatchObject({ model: "happyhorse-1-1/image-to-video", input: { prompt: "test", resolution: "1080p", duration: 4, image_urls: ["https://example.test/f.png"] } });
+  });
+});

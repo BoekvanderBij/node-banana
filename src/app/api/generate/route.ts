@@ -20,6 +20,7 @@ import { submitKieTask } from "./providers/kie";
 import { generateWithWaveSpeed } from "./providers/wavespeed";
 import { generateWithOpenAI } from "./providers/openai";
 import { buildMediaResponse } from "./shared";
+import { resolveMediaLinks } from "@/lib/server/resolveMediaLinks"; // fork-only (media links)
 
 export const maxDuration = 600; // 10 minute timeout for video generation polling
 export const dynamic = 'force-dynamic'; // Ensure this route is always dynamic
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
   console.log(`\n[API:${requestId}] ========== NEW GENERATE REQUEST ==========`);
 
   try {
-    const body: MultiProviderGenerateRequest = await request.json();
+    const body: MultiProviderGenerateRequest = await resolveMediaLinks(await request.json()); // fork-only (media links)
     const {
       images,
       prompt,

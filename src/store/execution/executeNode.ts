@@ -26,6 +26,8 @@ import { executeVideoStitch, executeEaseCurve, executeVideoTrim, executeVideoFra
 import { executeRemoveBackground } from "./removeBackgroundExecutor";
 import { executeImageResize, executeGifEncoder } from "./imageProcessingExecutors";
 import { executeScript } from "./scriptExecutor"; // fork-only: claude-canvas
+import { executeSceneCamera } from "./sceneCameraExecutor"; // fork-only: 3D camera node
+import { executePhotoCraftLink } from "./photocraftLinkExecutor"; // fork-only: PhotoCraft live link
 import { executeMaskChanges } from "./maskChangesExecutor"; // fork-only: claude-canvas
 import { executeCropBox, executePasteBack } from "./cropPasteExecutors"; // fork-only: claude-canvas
 import { executeGenerateAudio } from "./generateAudioExecutor";
@@ -129,6 +131,12 @@ export async function executeNode(
       break;
     case "script":
       await executeScript(ctx);
+      break;
+    case "sceneCamera": // fork-only: 3D camera node
+      await executeSceneCamera(ctx);
+      break;
+    case "photocraftLink": // fork-only: PhotoCraft live link
+      await executePhotoCraftLink(ctx);
       break;
     case "maskChanges": // fork-only: claude-canvas
       await executeMaskChanges(ctx);

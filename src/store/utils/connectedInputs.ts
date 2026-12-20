@@ -5,6 +5,7 @@
  * and validating workflow structure. These can be tested without the store.
  */
 
+import { isNumbered, sortBySlot, slotIndex } from "@/claude-canvas/imageSlots"; // fork-only
 import {
   WorkflowNode,
   WorkflowEdge,
@@ -32,11 +33,13 @@ import {
   PromptConstructorNodeData,
   LLMGenerateNodeData,
   GLBViewerNodeData,
+  SceneCameraNodeData, // fork-only: 3D camera node
   SwitchNodeData,
   ConditionalSwitchNodeData,
   ComfyAppNodeData,
   MatchMode,
 } from "@/types";
+import { sceneCameraOutput } from "@/claude-canvas/sceneCamera/sceneCameraNode"; // fork-only: 3D camera node
 
 /**
  * Return type for getConnectedInputs
@@ -142,6 +145,10 @@ export function getSourceOutput(
     return { type: "image", value: (sourceNode.data as ImageResizeNodeData).outputImage };
   } else if (sourceNode.type === "gifEncoder") {
     return { type: "image", value: (sourceNode.data as GifEncoderNodeData).outputGif };
+  } else if (sourceNode.type === "photocraftLink") { // fork-only: PhotoCraft live link
+    return { type: "image", value: (sourceNode.data as { outputImage?: string | null }).outputImage ?? null };
+  } else if (sourceNode.type === "sceneCamera") { // fork-only: 3D camera node — outputs by handle
+    return sceneCameraOutput(sourceNode.data as SceneCameraNodeData, sourceHandle);
   } else if (sourceNode.type === "glbViewer") {
     return { type: "image", value: (sourceNode.data as GLBViewerNodeData).capturedImage };
   } else if (sourceNode.type === "comfyApp") {
@@ -288,8 +295,10 @@ export function getConnectedInputsPure(
   // the result from the first traversal and reuse it for subsequent edges).
   const passthroughCache = new Map<string, ConnectedInputs>();
 
-  edges
-    .filter((edge) => edge.target === nodeId && !edge.data?.isLoop)
+  // fork-only (claude-canvas): a numbered node gets its images in input order, image 1, 2, 3, each input read as "image"
+  const numbered = isNumbered(targetNode?.type);
+  const incoming = edges.filter((edge) => edge.target === nodeId && !edge.data?.isLoop);
+  (numbered ? sortBySlot(incoming).map((e) => (slotIndex(e.targetHandle) > 0 ? { ...e, targetHandle: "image" } : e)) : incoming)
     .forEach((edge) => {
       const sourceNode = nodes.find((n) => n.id === edge.source);
       if (!sourceNode) return;
@@ -308,6 +317,19 @@ export function getConnectedInputsPure(
           if (text === null) text = items[0];
         }
         return; // Skip normal getSourceOutput processing
+      }
+
+      // fork-only (11 Dec 2026): a paint node with nothing painted passes on what comes into it, live,
+      // so it never holds back a stale or missing image.
+      if (sourceNode.type === "annotation" && !((sourceNode.data as AnnotationNodeData).annotations?.length)) {
+        const upstream = getConnectedInputsPure(sourceNode.id, nodes, edges, _visited, dimmedNodeIds);
+        const first = upstream.images[0];
+        if (first) images.push(first);
+        else {
+          const own = (sourceNode.data as AnnotationNodeData).outputImage;
+          if (own) images.push(own);
+        }
+        return;
       }
 
       // Router passthrough — traverse upstream to find actual data source

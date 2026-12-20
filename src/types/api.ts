@@ -28,6 +28,7 @@ export interface GenerateResponse {
   audio?: string; // Base64 audio data
   audioUrl?: string; // For large audio, return URL directly
   model3dUrl?: string; // For 3D models, return GLB URL directly
+  images?: string[]; // fork-only: every image of a multi-image result (NB3 layers), first = `image`
   contentType?: "image" | "video" | "3d" | "audio";
   error?: string;
   // Client-side polling fields (for long-running Kie tasks)

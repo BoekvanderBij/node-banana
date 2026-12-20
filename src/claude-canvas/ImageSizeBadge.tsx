@@ -7,6 +7,7 @@
  */
 "use client";
 import { useEffect, useState } from "react";
+import { isMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
 
 const cache = new Map<string, string | null>();
 
@@ -26,6 +27,24 @@ function bytesFromDataUrl(src: string, n: number): Uint8Array | null {
   } catch {
     return null;
   }
+}
+
+/** The first `n` bytes of a URL's body; the rest of the download is cancelled. */
+async function headBytesFromUrl(src: string, n: number): Promise<Uint8Array | null> {
+  const res = await fetch(src);
+  if (!res.ok || !res.body) return null;
+  const reader = res.body.getReader();
+  const out = new Uint8Array(n);
+  let got = 0;
+  while (got < n) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    const take = Math.min(value.length, n - got);
+    out.set(value.subarray(0, take), got);
+    got += take;
+  }
+  reader.cancel().catch(() => {});
+  return out.subarray(0, got);
 }
 
 /** Width and height from the first bytes of an image file, or null. */
@@ -75,14 +94,29 @@ export function useImageSize(src: string | null | undefined): string | null {
       if (wh) { cache.set(key, label(wh[0], wh[1])); setText(label(wh[0], wh[1])); return; }
     }
     let alive = true;
-    const img = new Image();
-    img.onload = () => {
-      const t = img.naturalWidth ? label(img.naturalWidth, img.naturalHeight) : null;
-      cache.set(key, t);
-      if (alive) setText(t);
+    const viaImage = () => {
+      const img = new Image();
+      img.onload = () => {
+        const t = img.naturalWidth ? label(img.naturalWidth, img.naturalHeight) : null;
+        cache.set(key, t);
+        if (alive) setText(t);
+      };
+      img.onerror = () => { cache.set(key, null); };
+      img.src = src;
     };
-    img.onerror = () => { cache.set(key, null); };
-    img.src = src;
+    if (isMediaLink(src)) {
+      // fork-only (media links): read only the file's first bytes, then stop the download.
+      headBytesFromUrl(src, 256 * 1024)
+        .then((head) => {
+          const wh = head ? sizeFromHeader(head) : null;
+          if (!wh) return viaImage();
+          cache.set(key, label(wh[0], wh[1]));
+          if (alive) setText(label(wh[0], wh[1]));
+        })
+        .catch(viaImage);
+      return () => { alive = false; };
+    }
+    viaImage();
     return () => { alive = false; };
   }, [src, key]);
   return text;

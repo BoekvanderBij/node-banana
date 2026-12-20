@@ -17,6 +17,7 @@ const ALL_NODES_CATEGORIES: { label: string; nodes: { type: NodeType; label: str
       { type: "audioInput", label: "Audio Input" },
       { type: "videoInput", label: "Video Input" },
       { type: "glbViewer", label: "3D Viewer" },
+      { type: "sceneCamera", label: "3D Camera" }, // fork-only: 3D camera node
     ],
   },
   {
@@ -25,6 +26,7 @@ const ALL_NODES_CATEGORIES: { label: string; nodes: { type: NodeType; label: str
       { type: "prompt", label: "Prompt" },
       { type: "promptConstructor", label: "Prompt Constructor" },
       { type: "array", label: "Array" },
+      { type: "note", label: "Note" }, // fork-only: claude-canvas
     ],
   },
   {
@@ -48,6 +50,8 @@ const ALL_NODES_CATEGORIES: { label: string; nodes: { type: NodeType; label: str
       { type: "videoFrameGrab", label: "Frame Grab" },
       { type: "removeBackground", label: "Remove Background" },
       { type: "imageCompare", label: "Image Compare" },
+      { type: "pagePreview", label: "Page preview" }, // fork-only: claude-canvas
+      { type: "photocraftLink", label: "PhotoCraft" }, // fork-only: PhotoCraft live link
     ],
   },
   {

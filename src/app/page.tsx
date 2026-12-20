@@ -12,6 +12,7 @@ import { FTUXModal } from "@/components/onboarding/FTUXModal";
 import { getFTUXCompleted, setFTUXCompleted } from "@/store/utils/localStorage";
 import { useFTUXStore } from "@/store/ftuxStore";
 import { ClaudeCanvasBridge } from "@/claude-canvas/ClaudeCanvasBridge"; // fork-only: claude-canvas/PLAN.md
+import { TabRestore } from "@/claude-canvas/TabRestore"; // fork-only: a refresh reopens this tab's project
 
 export default function Home() {
   const initializeAutoSave = useWorkflowStore(
@@ -58,6 +59,7 @@ export default function Home() {
   return (
     <ReactFlowProvider>
       <ClaudeCanvasBridge />
+      <TabRestore />
       <div className="h-screen flex flex-col">
         <Header />
         <ErrorBoundary

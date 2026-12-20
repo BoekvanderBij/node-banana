@@ -51,12 +51,16 @@ export type NodeType =
   | "maskChanges" // fork-only: claude-canvas
   | "cropBox" // fork-only: claude-canvas
   | "pasteBack" // fork-only: claude-canvas
+  | "note" // fork-only: claude-canvas
+  | "pagePreview" // fork-only: claude-canvas, 11 Dec 2026
   | "gifEncoder"
   | "router"
   | "switch"
   | "conditionalSwitch"
   | "generate3d"
   | "glbViewer"
+  | "sceneCamera" // fork-only: 3D camera node
+  | "photocraftLink" // fork-only: PhotoCraft live link
   | "comfyApp";
 
 /**
@@ -618,10 +622,65 @@ export interface ScriptNodeData extends BaseNodeData {
   params: Record<string, string>;
   outputImage: string | null;
   outputImages: string[];
+  outputImageRef?: string;    // fork-only (media links): saved results, generations/
+  outputImageRefs?: string[];
   outputText: string | null;
   status: NodeStatus;
   error: string | null;
 }
+
+/**
+ * 3D camera node (fork-only): flies through a Blender scene exported as GLB and renders the chosen view in Blender
+ * (room, product pass, unit pass). The camera is kept in Blender's terms (src/claude-canvas/sceneCamera/cameraMath.ts,
+ * claude-canvas/blender/nb_common.py). Paths are relative to the project folder.
+ */
+export interface SceneCameraPass {
+  id: string; // also the output: image-<id>
+  label: string;
+  script: string;
+  args: string[]; // "{out}" becomes the output file
+  enabled: boolean;
+}
+
+export interface SceneCameraInfo {
+  blend: string;
+  blendMtime: number;
+  activeCamera: string | null;
+  cameras: import("@/claude-canvas/sceneCamera/cameraMath").BlenderCamera[];
+  productCollections: string[];
+  productObjects?: string[]; // drawn without outlines in the viewer
+  productBoxes?: [number[], number[]][]; // min/max per product object, to warn when the product is out of view
+}
+
+export interface SceneCameraNodeData extends BaseNodeData {
+  blendPath: string | null;
+  productCollections: string[];
+  sceneRef: string | null; // inputs/<sceneRef>.glb and .json
+  sceneInfo: SceneCameraInfo | null;
+  camera: import("@/claude-canvas/sceneCamera/cameraMath").BlenderCamera | null;
+  passes: SceneCameraPass[];
+  previewImage: string | null; // the viewer's own picture
+  previewImageRef?: string;
+  previewKey?: string | null; // cameraKey of the camera the picture was taken from
+  roomImage: string | null;
+  roomImageRef?: string;
+  productImage: string | null;
+  productImageRef?: string;
+  unitImage: string | null;
+  unitImageRef?: string;
+  renderKey: string | null; // camera + passes the Blender outputs were made from
+  forceRender?: boolean; // set by the Render button: render even when the outputs look current
+  renderLogRef: string | null;
+  jobId: string | null;
+  progress: number;
+  message: string | null;
+  status: NodeStatus;
+  error: string | null;
+}
+
+// fork-only: PhotoCraft live link: the node's data lives with the node (src/claude-canvas/photocraftLink/photocraftLinkNode.ts).
+import type { PhotoCraftLinkNodeData } from "@/claude-canvas/photocraftLink/photocraftLinkNode";
+export type { PhotoCraftLinkNodeData };
 
 /**
  * Mask to changes node (fork-only, claude-canvas): keeps image 1 except where image 2 really
@@ -638,13 +697,25 @@ export interface CropBoxNodeData extends BaseNodeData {
   aspect: string | null;     // the Nano Banana aspect the box was fitted to
   cut: boolean;              // the image was too small for the shape
   outputImage: string | null; // the crop
+  outputImageRef?: string;     // fork-only (media links): saved crop, generations/
   boxText: string | null;     // JSON for the Paste back node
   status: NodeStatus;
   error: string | null;
 }
 
+/** Note node (fork-only, claude-canvas): a coloured text note. No handles, never runs; Claude reads it via `state`. */
+export interface NoteNodeData extends BaseNodeData {
+  text: string;
+  color: string; // a key of NOTE_COLORS in NoteNode.tsx
+  startEditing?: boolean; // set on a note just added from the menu; the note clears it when it opens for typing
+}
+
+/** Page preview node (fork-only, claude-canvas): the wired images laid out like a product page. Display only. */
+export type PagePreviewNodeData = BaseNodeData;
+
 /** Paste back node (fork-only, claude-canvas): original + edited crop + box -> full image. */
 export interface PasteBackNodeData extends BaseNodeData {
+  outputImageRef?: string;   // fork-only (media links): saved result, generations/
   feather: number;           // per mille of the box's short side
   align: boolean;
   outputImage: string | null;
@@ -657,6 +728,10 @@ export interface MaskChangesNodeData extends BaseNodeData {
   autoMask: string | null;   // white = take the edit (hard, mask resolution)
   matched: string | null;    // the edit, colour-matched to image 1, full size
   original: string | null;   // image 1 as it was when the mask was found
+  autoMaskRef?: string;      // fork-only (media links): saved autoMask/matched/original/output,
+  matchedRef?: string;       // generations/, so painting works after a reopen without a re-run
+  originalRef?: string;
+  outputImageRef?: string;
   paint: string | null;      // painting on top: opaque white = add, opaque black = remove
   feather: number;           // per mille of the short side
   light?: number;            // 0-100: the edit's broad light carried past the mask (default 100)
@@ -810,9 +885,13 @@ export type WorkflowNodeData =
   | RemoveBackgroundNodeData
   | ImageResizeNodeData
   | ScriptNodeData
+  | SceneCameraNodeData // fork-only: 3D camera node
+  | PhotoCraftLinkNodeData // fork-only: PhotoCraft live link
   | MaskChangesNodeData
   | CropBoxNodeData
   | PasteBackNodeData
+  | NoteNodeData
+  | PagePreviewNodeData
   | GifEncoderNodeData
   | RouterNodeData
   | SwitchNodeData

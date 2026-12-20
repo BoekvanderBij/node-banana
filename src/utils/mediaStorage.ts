@@ -1,6 +1,7 @@
 import { WorkflowNode, WorkflowNodeData } from "@/types";
 import { WorkflowFile } from "@/store/workflowStore";
 import crypto from "crypto";
+import { buildMediaLink, isMediaLink, parseMediaLink, sameFolder } from "@/utils/mediaLink";
 
 /**
  * Fetch with timeout support using AbortController
@@ -126,7 +127,8 @@ async function externalizeNodeMedia(
   savedImageIds: Map<string, string>,
   savedMediaIds: Map<string, string>
 ): Promise<WorkflowNode> {
-  const data = node.data as WorkflowNodeData;
+  // fork-only (media links): links become refs before the per-type rules below run.
+  const data = (await externalizeNodeMediaLinks(node, workflowPath, savedImageIds)) as WorkflowNodeData;
   let newData: WorkflowNodeData;
 
   switch (node.type) {
@@ -558,31 +560,55 @@ async function externalizeNodeMedia(
     }
 
     case "script": { // fork-only: claude-canvas
-      // Script results are derived from the inputs and free to run again. Kept inline they
-      // grew a project file to 311 MB (full-size paste-backs, 30 Nov 2026).
+      // Script results go to generations/ as refs (fork-only, media links; inline they grew a
+      // project file to 311 MB, 30 Nov 2026). Recomputing them on every open cost 30 s.
       const d = data as import("@/types").ScriptNodeData;
-      newData = { ...d, outputImage: null, outputImages: [], status: "idle" };
+      const outputImageRefs: string[] = [];
+      for (const img of d.outputImages ?? []) {
+        const ref = await derivedImageRef(img, workflowPath, savedImageIds);
+        if (ref) outputImageRefs.push(ref);
+      }
+      const outputImageRef = await derivedImageRef(d.outputImage, workflowPath, savedImageIds);
+      newData = {
+        ...d, outputImage: null, outputImages: [], status: savedStatus(d.status, outputImageRef),
+        outputImageRef, outputImageRefs: outputImageRefs.length ? outputImageRefs : undefined,
+      };
       break;
     }
 
     case "cropBox": { // fork-only: claude-canvas
-      // The crop is made again from the input when the project opens; keep box and mode.
+      // The crop is saved (generations/) and trusted on open by CropKeeper; the source is the
+      // input and comes back from the edge.
       const d = data as import("@/types").CropBoxNodeData;
-      newData = { ...d, sourceImage: null, outputImage: null, status: "idle" };
+      const outputImageRef = await derivedImageRef(d.outputImage, workflowPath, savedImageIds);
+      newData = { ...d, sourceImage: null, outputImage: null, outputImageRef, status: savedStatus(d.status, outputImageRef) };
       break;
     }
 
     case "pasteBack": { // fork-only: claude-canvas
       const d = data as import("@/types").PasteBackNodeData;
-      newData = { ...d, outputImage: null, status: "idle" };
+      const outputImageRef = await derivedImageRef(d.outputImage, workflowPath, savedImageIds);
+      newData = { ...d, outputImage: null, outputImageRef, status: savedStatus(d.status, outputImageRef) };
       break;
     }
 
     case "maskChanges": { // fork-only: claude-canvas
-      // Everything but the painting is derived from the inputs and found again on a run;
-      // the painting is small (mask resolution, flat colours) and stays inline.
+      // Mask, matched edit, original and result are saved so the painting can be edited after a
+      // reopen without finding the changes again; the painting itself stays inline (small).
       const d = data as import("@/types").MaskChangesNodeData;
-      newData = { ...d, autoMask: null, matched: null, original: null, outputImage: null, status: "idle" };
+      const [autoMaskRef, matchedRef, originalRef, outputImageRef] = await Promise.all(
+        [d.autoMask, d.matched, d.original, d.outputImage].map((v) => derivedImageRef(v, workflowPath, savedImageIds))
+      );
+      // A result without what painting needs is not kept: the node then finds it again.
+      const complete = !!(autoMaskRef && matchedRef && originalRef && outputImageRef);
+      newData = {
+        ...d, autoMask: null, matched: null, original: null, outputImage: null,
+        autoMaskRef: complete ? autoMaskRef : undefined,
+        matchedRef: complete ? matchedRef : undefined,
+        originalRef: complete ? originalRef : undefined,
+        outputImageRef: complete ? outputImageRef : undefined,
+        status: savedStatus(d.status, complete ? outputImageRef : undefined),
+      };
       break;
     }
 
@@ -601,6 +627,18 @@ async function externalizeNodeMedia(
       } else if (isDataUrl(d.capturedImage)) {
         const imageId = await saveImageAndGetId(d.capturedImage, workflowPath, savedImageIds, "inputs");
         newData = { ...d, capturedImage: null, capturedImageRef: imageId };
+      } else {
+        newData = d;
+      }
+      break;
+    }
+
+    case "sceneCamera": { // fork-only: 3D camera node. Blender outputs are links (made refs above); the viewer's
+      // own picture is a data URL until saved.
+      const d = data as import("@/types").SceneCameraNodeData;
+      if (isDataUrl(d.previewImage)) {
+        const imageId = await saveImageAndGetId(d.previewImage, workflowPath, savedImageIds, "inputs");
+        newData = { ...d, previewImage: null, previewImageRef: imageId };
       } else {
         newData = d;
       }
@@ -671,8 +709,224 @@ async function externalizeNodeMedia(
 
   return {
     ...node,
-    data: newData,
+    // fork-only (media links): a link left in a field without a ref (derived output, a
+    // node type that keeps its media inline) is dropped, never written to the file.
+    data: stripMediaLinks(newData) as WorkflowNodeData,
   } as WorkflowNode;
+}
+
+// ---------------------------------------------------------------------------
+// fork-only (media links), PLAN-heavy-projects.md Part 1: saving a node whose images are
+// /api/media links. A link into the project being saved is media already on disk: its id is
+// the ref (no new file). A link into another folder (save-as) is copied: the server reads the
+// file the link names (POST /api/workflow-images resolves links), so no base64 passes here.
+// ---------------------------------------------------------------------------
+
+type ImageFolder = "inputs" | "generations";
+
+/** The image fields that have a ref, per node type: [field, ref field, folder]. */
+const LINKED_IMAGE_FIELDS: Partial<Record<string, Array<[string, string, ImageFolder]>>> = {
+  imageInput: [["image", "imageRef", "inputs"]],
+  annotation: [["sourceImage", "sourceImageRef", "inputs"], ["outputImage", "outputImageRef", "inputs"]],
+  nanoBanana: [["outputImage", "outputImageRef", "generations"]],
+  imageCompare: [["imageA", "imageARef", "inputs"], ["imageB", "imageBRef", "inputs"]],
+  glbViewer: [["capturedImage", "capturedImageRef", "inputs"]],
+  splitGrid: [["sourceImage", "sourceImageRef", "inputs"]],
+  sceneCamera: [ // fork-only: 3D camera node
+    ["previewImage", "previewImageRef", "inputs"],
+    ["roomImage", "roomImageRef", "generations"],
+    ["productImage", "productImageRef", "generations"],
+    ["unitImage", "unitImageRef", "generations"],
+  ],
+  photocraftLink: [["outputImage", "outputImageRef", "generations"]], // fork-only: PhotoCraft live link
+};
+
+/** The image arrays that have a parallel ref array, per node type. */
+const LINKED_IMAGE_ARRAYS: Partial<Record<string, Array<[string, string, ImageFolder]>>> = {
+  nanoBanana: [["inputImages", "inputImageRefs", "inputs"]],
+  llmGenerate: [["inputImages", "inputImageRefs", "inputs"]],
+  generateVideo: [["inputImages", "inputImageRefs", "inputs"]],
+  generate3d: [["inputImages", "inputImageRefs", "inputs"]],
+  outputGallery: [["images", "imageRefs", "generations"]],
+};
+
+/** The ref a media link stands for in `workflowPath`, copying the file there when needed. */
+async function refForMediaLink(
+  link: string,
+  workflowPath: string,
+  savedImageIds: Map<string, string>,
+  folder: ImageFolder,
+  wantedId?: string
+): Promise<string> {
+  const parsed = parseMediaLink(link);
+  // Same project: the file is there already; its id is the ref (no copy, no duplicate).
+  if (parsed && sameFolder(parsed.workflowPath, workflowPath)) return parsed.id;
+  // Another folder (save-as): the server copies the file from disk.
+  const plain = parsed ? buildMediaLink(parsed.workflowPath, parsed.id) : link; // never the preview
+  return saveImageAndGetId(plain, workflowPath, savedImageIds, folder, wantedId);
+}
+
+/** Replaces media links in a node's ref-backed image fields with their refs. */
+export async function externalizeNodeMediaLinks(
+  node: WorkflowNode,
+  workflowPath: string,
+  savedImageIds: Map<string, string>
+): Promise<WorkflowNodeData> {
+  const data = node.data as unknown as Record<string, unknown>;
+  const type = node.type ?? "";
+  let out: Record<string, unknown> | null = null;
+  const edit = () => (out ??= { ...data });
+
+  for (const [field, refField, folder] of LINKED_IMAGE_FIELDS[type] ?? []) {
+    const value = data[field];
+    if (!isMediaLink(value)) continue;
+    let wantedId: string | undefined;
+    if (type === "nanoBanana") {
+      // A copy into another folder takes the selected history id, as the data-URL path does.
+      const d = data as unknown as import("@/types").NanoBananaNodeData;
+      wantedId = d.imageHistory?.[d.selectedHistoryIndex || 0]?.id;
+    }
+    const ref = await refForMediaLink(value, workflowPath, savedImageIds, folder, wantedId);
+    const o = edit();
+    o[field] = null;
+    o[refField] = ref;
+  }
+
+  for (const [field, refField, folder] of LINKED_IMAGE_ARRAYS[type] ?? []) {
+    const values = data[field];
+    if (!Array.isArray(values) || !values.some(isMediaLink)) continue;
+    const refs = Array.isArray(data[refField]) ? [...(data[refField] as string[])] : [];
+    const cleaned = [...values];
+    for (let i = 0; i < values.length; i++) {
+      if (!isMediaLink(values[i])) continue;
+      refs[i] = await refForMediaLink(values[i], workflowPath, savedImageIds, folder);
+      cleaned[i] = "";
+    }
+    for (let i = 0; i < cleaned.length; i++) if (refs[i] === undefined) refs[i] = "";
+    const o = edit();
+    o[field] = cleaned;
+    o[refField] = refs;
+  }
+
+  if (type === "comfyApp") {
+    const d = data as unknown as import("@/types").ComfyAppNodeData;
+    const outputs = d.outputs ?? {};
+    if (Object.values(outputs).some(isMediaLink)) {
+      const remaining: Record<string, string> = {};
+      const refs: Record<string, string> = { ...(d.outputRefs ?? {}) };
+      for (const [handleId, value] of Object.entries(outputs)) {
+        if (isMediaLink(value)) refs[handleId] = await refForMediaLink(value, workflowPath, savedImageIds, "generations");
+        else remaining[handleId] = value;
+      }
+      const o = edit();
+      o.outputs = remaining;
+      o.outputRefs = refs;
+    }
+  }
+
+  return (out ?? data) as unknown as WorkflowNodeData;
+}
+
+/** Derived results saved as refs (fork-only, media links): [field, ref field]. */
+const DERIVED_IMAGE_FIELDS: Partial<Record<string, Array<[string, string]>>> = {
+  cropBox: [["outputImage", "outputImageRef"]],
+  pasteBack: [["outputImage", "outputImageRef"]],
+  maskChanges: [["autoMask", "autoMaskRef"], ["matched", "matchedRef"], ["original", "originalRef"], ["outputImage", "outputImageRef"]],
+  script: [["outputImage", "outputImageRef"]],
+};
+const DERIVED_IMAGE_ARRAYS: Partial<Record<string, Array<[string, string]>>> = {
+  script: [["outputImages", "outputImageRefs"]],
+};
+
+/**
+ * fork-only (media links): after a save, a data URL that was written to disk becomes its link
+ * in the live store, so the session does not keep every result in memory. Only a value that is
+ * still the very one that was saved (`saved` is the node data handed to the save) is swapped,
+ * so an edit made during the save is never touched. The store then holds what a reopen would
+ * show. Returns the same object when nothing changed.
+ */
+export function linkSavedMedia(
+  type: string,
+  live: Record<string, unknown>,
+  saved: Record<string, unknown> | undefined,
+  externalized: Record<string, unknown>,
+  workflowPath: string
+): Record<string, unknown> {
+  if (!saved) return live;
+  let out: Record<string, unknown> | null = null;
+  // A derived ref is made from the content, so it always names these bytes. Other ref fields are
+  // not cleared by every executor when their image changes (imageCompare, nanoBanana inputs), and
+  // the save keeps such a ref without writing: only a value that had no ref was surely written.
+  const fields = [
+    ...(LINKED_IMAGE_FIELDS[type] ?? []).map(([f, r]) => [f, r, false] as [string, string, boolean]),
+    ...(DERIVED_IMAGE_FIELDS[type] ?? []).map(([f, r]) => [f, r, true] as [string, string, boolean]),
+  ];
+  for (const [field, refField, derived] of fields) {
+    const v = live[field];
+    const ref = externalized[refField];
+    if (!derived && saved[refField]) continue;
+    if (typeof v === "string" && isDataUrl(v) && v === saved[field] && typeof ref === "string" && ref) {
+      (out ??= { ...live })[field] = buildMediaLink(workflowPath, ref);
+    }
+  }
+  const arrays = [
+    ...(LINKED_IMAGE_ARRAYS[type] ?? []).map(([f, r]) => [f, r, false] as [string, string, boolean]),
+    ...(DERIVED_IMAGE_ARRAYS[type] ?? []).map(([f, r]) => [f, r, true] as [string, string, boolean]),
+  ];
+  for (const [field, refField, derived] of arrays) {
+    const values = live[field];
+    const savedValues = saved[field];
+    const refs = externalized[refField];
+    const savedRefs = Array.isArray(saved[refField]) ? (saved[refField] as unknown[]) : [];
+    if (!Array.isArray(values) || !Array.isArray(savedValues) || !Array.isArray(refs)) continue;
+    let next: unknown[] | null = null;
+    values.forEach((v, i) => {
+      const ref = refs[i];
+      if (!derived && savedRefs[i]) return;
+      if (typeof v === "string" && isDataUrl(v) && v === savedValues[i] && typeof ref === "string" && ref) {
+        (next ??= [...values])[i] = buildMediaLink(workflowPath, ref);
+      }
+    });
+    if (next) (out ??= { ...live })[field] = next;
+  }
+  return out ?? live;
+}
+
+/** A copy of the value with every media link removed (null in objects, "" in arrays). */
+export function stripMediaLinks<T>(value: T): T {
+  const has = (v: unknown): boolean =>
+    isMediaLink(v) ||
+    (Array.isArray(v) ? v.some(has) : !!v && typeof v === "object" && Object.values(v).some(has));
+  const walk = (v: unknown, inArray: boolean): unknown => {
+    if (isMediaLink(v)) return inArray ? "" : null;
+    if (!has(v)) return v;
+    if (Array.isArray(v)) return v.map((x) => walk(x, true));
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) o[k] = walk(x, false);
+    return o;
+  };
+  return walk(value, false) as T;
+}
+
+/**
+ * fork-only (media links): the ref of a derived result (crop, paste-back, mask, script output).
+ * Its value is the truth, never an older ref: a link into this project keeps its id, a data URL
+ * is stored in generations/ under an id made from its content (the same result saved again is
+ * the same file), nothing gives no ref.
+ */
+async function derivedImageRef(
+  value: string | null | undefined,
+  workflowPath: string,
+  savedImageIds: Map<string, string>
+): Promise<string | undefined> {
+  if (isMediaLink(value)) return refForMediaLink(value, workflowPath, savedImageIds, "generations");
+  if (isDataUrl(value)) return saveImageAndGetId(value, workflowPath, savedImageIds, "generations", undefined, true);
+  return undefined;
+}
+
+/** A saved result reopens as complete; anything else (a run cut off by the save) as idle. */
+function savedStatus(status: string | undefined, ref: string | undefined): "complete" | "idle" {
+  return ref && status === "complete" ? "complete" : "idle";
 }
 
 // In-flight saves guard to prevent duplicate concurrent uploads of the same media
@@ -688,11 +942,13 @@ async function saveImageAndGetId(
   workflowPath: string,
   savedImageIds: Map<string, string>,
   folder: "inputs" | "generations" = "inputs",
-  existingId?: string
+  existingId?: string,
+  idFromContent = false // fork-only (media links): id = content hash, file written only if missing
 ): Promise<string> {
   // Use MD5 hash for reliable deduplication (consistent with save-generation API, Phase 13 decision)
   // Include folder in hash so same image in different folders gets different IDs
-  const hash = `${folder}-${computeContentHash(imageData)}`;
+  const contentHash = computeContentHash(imageData);
+  const hash = `${folder}-${contentHash}`;
 
   // Skip deduplication if an explicit ID is requested - we must use that exact ID
   // to maintain consistency with imageHistory. Otherwise, deduplicate by content.
@@ -706,7 +962,7 @@ async function saveImageAndGetId(
   }
 
   // Use existing ID if provided (for consistency with imageHistory), otherwise generate new
-  const imageId = existingId || generateImageId();
+  const imageId = existingId || (idFromContent ? `img-h${contentHash.slice(0, 20)}` : generateImageId());
 
   const savePromise = (async () => {
     const response = await fetchWithTimeout(
@@ -719,6 +975,7 @@ async function saveImageAndGetId(
           imageId,
           imageData,
           folder,
+          ...(idFromContent ? { ifMissing: true } : {}),
         }),
       }
     );
@@ -1233,6 +1490,70 @@ async function hydrateNodeMedia(
       break;
     }
 
+    // fork-only (media links): saved derived results come back as links (CropKeeper trusts them).
+    case "cropBox":
+    case "pasteBack": {
+      const d = data as import("@/types").PasteBackNodeData;
+      newData = d.outputImageRef && !d.outputImage
+        ? { ...d, outputImage: await loadMediaById(d.outputImageRef, workflowPath, loadedMedia, "image") }
+        : d;
+      break;
+    }
+
+    case "maskChanges": {
+      const d = data as import("@/types").MaskChangesNodeData;
+      if (d.autoMaskRef && d.matchedRef && d.originalRef && d.outputImageRef && !d.outputImage) {
+        const load = (ref: string) => loadMediaById(ref, workflowPath, loadedMedia, "image");
+        newData = {
+          ...d,
+          autoMask: await load(d.autoMaskRef),
+          matched: await load(d.matchedRef),
+          original: await load(d.originalRef),
+          outputImage: await load(d.outputImageRef),
+        };
+      } else {
+        newData = d;
+      }
+      break;
+    }
+
+    case "script": {
+      const d = data as import("@/types").ScriptNodeData;
+      const outputImages = d.outputImages?.length ? d.outputImages : await Promise.all(
+        (d.outputImageRefs ?? []).map((ref) => loadMediaById(ref, workflowPath, loadedMedia, "image"))
+      );
+      const outputImage = d.outputImage || (d.outputImageRef ? await loadMediaById(d.outputImageRef, workflowPath, loadedMedia, "image") : null);
+      newData = { ...d, outputImages, outputImage };
+      break;
+    }
+
+    case "sceneCamera": { // fork-only: 3D camera node
+      const d = data as import("@/types").SceneCameraNodeData;
+      const load = async (value: string | null, ref: string | undefined) =>
+        value || (ref ? await loadMediaById(ref, workflowPath, loadedMedia, "image") : null);
+      newData = {
+        ...d,
+        previewImage: await load(d.previewImage, d.previewImageRef),
+        roomImage: await load(d.roomImage, d.roomImageRef),
+        productImage: await load(d.productImage, d.productImageRef),
+        unitImage: await load(d.unitImage, d.unitImageRef),
+        // a render still running in Blender keeps its jobId: the node picks it up again and takes its results
+        jobId: d.jobId ?? null,
+        status: d.status === "loading" ? "idle" : d.status,
+      };
+      break;
+    }
+
+    case "photocraftLink": { // fork-only: PhotoCraft live link: the output is the flattened document in generations/
+      const d = data as import("@/types").PhotoCraftLinkNodeData;
+      newData = {
+        ...d,
+        outputImage: d.outputImage || (d.outputImageRef ? await loadMediaById(d.outputImageRef, workflowPath, loadedMedia, "image") : null),
+        status: d.status === "loading" ? "idle" : d.status,
+      };
+      break;
+    }
+
     case "glbViewer": {
       const d = data as import("@/types").GLBViewerNodeData;
       if (d.capturedImageRef && !d.capturedImage) {
@@ -1322,13 +1643,12 @@ async function loadMediaById(
   let response: Response;
 
   if (mediaType === "image") {
-    // Use workflow-images API for images (legacy path)
-    const params = new URLSearchParams({
-      workflowPath,
-      imageId: mediaId,
-    });
-
-    response = await fetch(`/api/workflow-images?${params.toString()}`);
+    // fork-only (media links): images stay on disk; the store holds a link that the browser
+    // streams (GET /api/media) and that server routes resolve to the file when they need it.
+    // Fetching every image as base64 froze the tab on large projects (PLAN-heavy-projects.md).
+    const link = buildMediaLink(workflowPath, mediaId);
+    loadedMedia.set(mediaId, link);
+    return link;
   } else {
     // Use load-generation API for videos and audio
     // Try generations/ subfolder first, fall back to root for legacy files
@@ -1369,14 +1689,4 @@ async function loadMediaById(
     return mediaData;
   }
 
-  // Only images reach here (video/audio return early above)
-  const result = await response.json();
-
-  if (!result.success) {
-    console.log(`${mediaType} not found: ${mediaId}`);
-    return "";
-  }
-
-  loadedMedia.set(mediaId, result.image);
-  return result.image;
 }

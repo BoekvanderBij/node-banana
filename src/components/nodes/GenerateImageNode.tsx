@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageSlotHandles, useImageSlots, promptTop } from "@/claude-canvas/ImageSlotHandles"; // fork-only
 import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { Handle, Position, NodeProps, Node, useReactFlow } from "@xyflow/react";
 import { BaseNode } from "./BaseNode";
@@ -24,6 +25,7 @@ import { useGenerationCarousel } from "@/hooks/useGenerationCarousel";
 import { useErrorToast } from "@/hooks/useErrorToast";
 import { useAutoResizeOnMedia } from "@/hooks/useAutoResizeOnMedia";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
+import { GeneratedAtBadge } from "@/claude-canvas/GeneratedAtBadge"; // fork-only
 
 /** Reorder items so they read column-first in a row-based CSS grid.
  *  e.g. [1,2,3,4,5,6,7,8] with 2 cols → [1,5,2,6,3,7,4,8] */
@@ -75,6 +77,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
   // Inline parameters infrastructure
   const { inlineParametersEnabled } = useInlineParameters();
   const showLabels = useShowHandleLabels(selected);
+  const slotRows = useImageSlots(id, "nanoBanana").length; // fork-only: numbered image inputs
 
   // Register browse callback for floating header button
   useEffect(() => {
@@ -572,27 +575,19 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
     >
       {/* Input handles - ALWAYS use same IDs and positions for connection stability */}
       {/* Image input at 35%, Text input at 65% - never changes regardless of model */}
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="image"
-        style={{ top: "35%", zIndex: 10 }}
-        data-handletype="image"
-        isConnectable={true}
-      />
-      {/* Image label */}
-      <HandleLabel label="Image" side="target" color="var(--handle-color-image)" top="calc(35% - 18px)" visible={showLabels} />
+      {/* fork-only: one input per image, numbered, stacked from 35%; the prompt stays below them */}
+      <ImageSlotHandles nodeId={id} nodeType="nanoBanana" top="35%" />
       <Handle
         type="target"
         position={Position.Left}
         id="text"
-        style={{ top: "65%", zIndex: 10 }}
+        style={{ top: promptTop("35%", slotRows, "65%"), zIndex: 10 }}
         data-handletype="text"
         data-tutorial="generate-text-input-handle"
         isConnectable={true}
       />
       {/* Prompt label */}
-      <HandleLabel label="Prompt" side="target" color="var(--handle-color-text)" top="calc(65% - 18px)" visible={showLabels} />
+      <HandleLabel label="Prompt" side="target" color="var(--handle-color-text)" top={`calc(${promptTop("35%", slotRows, "65%")} - 18px)`} visible={showLabels} />
       {/* Output handle */}
       <Handle
         type="source"
@@ -617,6 +612,8 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
               className="w-full h-full object-contain" /* fork-only: show the whole image, not a square crop */
             />
             {!nodeData.__usedFallback && <ImageSizeBadge src={nodeData.outputImage} />}
+            {/* fork-only: when this picture was made, and whether it is the newest */}
+            <GeneratedAtBadge history={nodeData.imageHistory} index={nodeData.selectedHistoryIndex} raised={hasCarouselImages} />
             {nodeData.__usedFallback && (
               <div
                 className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-300 text-[9px] font-medium pointer-events-auto z-10"

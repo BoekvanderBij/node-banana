@@ -875,7 +875,7 @@ function getKieSchema(modelId: string): ExtractedSchema {
     "seedream/5-5-text-to-image": {
       parameters: [
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"], default: "1:1" },
-        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "2K" },
+        { name: "size", type: "string", description: "Output resolution tier. 3K needs a fixed aspect ratio", enum: ["1K", "1.5K", "2K", "3K"], default: "2K" },
         { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
         { name: "background", type: "string", description: "Background. Transparent needs png.", enum: ["auto", "transparent", "opaque"], default: "auto" },
       ],
@@ -886,7 +886,7 @@ function getKieSchema(modelId: string): ExtractedSchema {
     "seedream/5-5-image-to-image": {
       parameters: [
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9", "auto"], default: "auto" },
-        { name: "size", type: "string", description: "Output resolution tier", enum: ["1K", "1.5K", "2K"], default: "2K" },
+        { name: "size", type: "string", description: "Output resolution tier. 3K needs a fixed aspect ratio", enum: ["1K", "1.5K", "2K", "3K"], default: "2K" },
         { name: "output_format", type: "string", description: "Output image format", enum: ["png", "jpeg"], default: "png" },
         { name: "background", type: "string", description: "Background. Transparent needs png.", enum: ["auto", "transparent", "opaque"], default: "auto" },
       ],
@@ -1064,6 +1064,28 @@ function getKieSchema(modelId: string): ExtractedSchema {
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9", "auto"], default: "auto" },
         { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K"], default: "1K" },
         { name: "output_format", type: "string", description: "Output image format", enum: ["jpg", "png"], default: "jpg" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: true, label: "Prompt" },
+        { name: "image_input", type: "image", required: false, label: "Image", isArray: true },
+      ],
+    },
+    "nano-banana-3-layer-decomposition": { // fork-only
+      parameters: [
+        { name: "num_layers", type: "string", description: "Total layers including the background (billed per layer)", enum: ["auto", "3", "4", "5", "6"], default: "auto" },
+        { name: "resolution", type: "string", description: "Resolution of each layer", enum: ["1K", "2K", "4K", "8K"], default: "1K" },
+        { name: "aspect_ratio", type: "string", description: "Aspect ratio of each layer (auto follows the image)", enum: ["auto", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"], default: "auto" },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: false, label: "Prompt" },
+        { name: "image_url", type: "image", required: true, label: "Image" },
+      ],
+    },
+    "nano-banana-3": { // fork-only
+      parameters: [
+        { name: "aspect_ratio", type: "string", description: "Output aspect ratio (auto follows the input image)", enum: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9", "auto"], default: "auto" },
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["1K", "2K", "4K", "8K"], default: "1K" },
+        { name: "background", type: "string", description: "Background. Transparent returns a PNG with alpha", enum: ["auto", "transparent", "opaque"], default: "auto" },
       ],
       inputs: [
         { name: "prompt", type: "text", required: true, label: "Prompt" },
@@ -1296,7 +1318,7 @@ function getKieSchema(modelId: string): ExtractedSchema {
       parameters: [
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["16:9", "9:16", "1:1"], default: "16:9" },
         { name: "duration", type: "string", description: "Video duration in seconds", enum: ["3", "5", "10", "15"], default: "5" },
-        { name: "mode", type: "string", description: "Generation mode", enum: ["std", "pro"], default: "pro" },
+        { name: "mode", type: "string", description: "Generation mode: std 720p, pro 1080p, 4K 2160p", enum: ["std", "pro", "4K"], default: "pro" }, // fork-only (12 Dec 2026): Kie added 4K
         { name: "sound", type: "boolean", description: "Enable sound generation", default: false },
         { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0 },
       ],
@@ -1308,7 +1330,7 @@ function getKieSchema(modelId: string): ExtractedSchema {
       parameters: [
         { name: "aspect_ratio", type: "string", description: "Output aspect ratio", enum: ["16:9", "9:16", "1:1"], default: "16:9" },
         { name: "duration", type: "string", description: "Video duration in seconds", enum: ["3", "5", "10", "15"], default: "5" },
-        { name: "mode", type: "string", description: "Generation mode", enum: ["std", "pro"], default: "pro" },
+        { name: "mode", type: "string", description: "Generation mode: std 720p, pro 1080p, 4K 2160p", enum: ["std", "pro", "4K"], default: "pro" }, // fork-only (12 Dec 2026): Kie added 4K
         { name: "sound", type: "boolean", description: "Enable sound generation", default: false },
         { name: "seed", type: "integer", description: "Random seed for reproducibility", minimum: 0 },
       ],
@@ -1412,6 +1434,10 @@ function getKieSchema(modelId: string): ExtractedSchema {
       inputs: [
         { name: "prompt", type: "text", required: true, label: "Prompt" },
         { name: "first_frame_url", type: "image", required: true, label: "First Frame" },
+        // fork-only (11 Dec 2026): Kie also takes in-between keyframes and an end frame. The prompt names them
+        // @first_frame, @keyframe_1..8 (connection order), @last_frame. Frames in total at most duration + 1 (max 10).
+        { name: "keyframe_urls", type: "image", required: false, isArray: true, label: "Keyframes", description: "Up to 8 in-between frames, in order. First + keyframes + last at most duration + 1." },
+        { name: "last_frame_url", type: "image", required: false, label: "Last Frame" },
       ],
     },
     "minimax-h3/image-to-video": {
@@ -1422,6 +1448,17 @@ function getKieSchema(modelId: string): ExtractedSchema {
       inputs: [
         { name: "prompt", type: "text", required: true, label: "Prompt" },
         { name: "first_frame_url", type: "image", required: true, label: "First Frame" },
+      ],
+    },
+    // fork-only (13 Dec 2026): output keeps the input image's aspect ratio; no seed, audio or end frame in 1.1
+    "happyhorse-1-1/image-to-video": {
+      parameters: [
+        { name: "resolution", type: "string", description: "Output resolution", enum: ["720p", "1080p"], default: "1080p" },
+        { name: "duration", type: "integer", description: "Video duration in seconds (3-15)", default: 5, minimum: 3, maximum: 15 },
+      ],
+      inputs: [
+        { name: "prompt", type: "text", required: false, label: "Prompt" },
+        { name: "image_urls", type: "image", required: true, label: "First Frame", isArray: true },
       ],
     },
     "wan/3-0-video": {

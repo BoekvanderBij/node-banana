@@ -1,6 +1,7 @@
 /**
  * Utility functions for calculating node dimensions based on output aspect ratio.
  */
+import { isMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
 
 /**
  * Extract dimensions from a base64 data URL image.
@@ -11,7 +12,7 @@ export function getImageDimensions(
   base64DataUrl: string
 ): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
-    if (!base64DataUrl || (!base64DataUrl.startsWith("data:image") && !base64DataUrl.startsWith("http"))) {
+    if (!base64DataUrl || (!base64DataUrl.startsWith("data:image") && !base64DataUrl.startsWith("http") && !isMediaLink(base64DataUrl))) {
       resolve(null);
       return;
     }
@@ -99,7 +100,8 @@ export function getMediaDimensions(
 ): Promise<{ width: number; height: number } | null> {
   if (!url) return Promise.resolve(null);
 
-  if (url.startsWith("data:image")) {
+  // fork-only (media links): /api/media links are stored images.
+  if (url.startsWith("data:image") || isMediaLink(url)) {
     return getImageDimensions(url);
   }
 

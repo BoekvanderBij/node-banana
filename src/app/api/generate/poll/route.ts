@@ -103,6 +103,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // fork-only: several images (NB3 layers) go back as `images`, the first also as `image`
+    if (output.type === "image" && (result.outputs?.length ?? 0) > 1) {
+      return NextResponse.json<GenerateResponse>({
+        success: true,
+        image: output.data,
+        images: result.outputs!.filter((o) => o.type === "image").map((o) => o.data),
+        contentType: "image",
+      });
+    }
+
     return buildMediaResponse(output);
   } catch (error) {
     console.error(`[API:${requestId}] Poll error:`, error);

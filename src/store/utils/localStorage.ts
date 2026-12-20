@@ -71,6 +71,24 @@ export const saveSaveConfig = (config: WorkflowSaveConfig): void => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
 };
 
+// fork-only: record that a project was opened, so the Recent list shows opens as well as saves.
+// Creates the entry for a project this browser never saved (made on disk, opened by path).
+export const markWorkflowOpened = (workflowId: string, name: string, directoryPath: string): void => {
+  if (typeof window === "undefined") return;
+  const configs = loadSaveConfigs();
+  const prev = configs[workflowId];
+  configs[workflowId] = {
+    workflowId,
+    name: name || prev?.name || "",
+    directoryPath,
+    generationsPath: prev?.generationsPath ?? null,
+    lastSavedAt: prev?.lastSavedAt ?? null,
+    lastOpenedAt: Date.now(),
+    ...(prev?.useExternalImageStorage !== undefined ? { useExternalImageStorage: prev.useExternalImageStorage } : {}),
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
+};
+
 // Cost data helpers
 export const loadWorkflowCostData = (workflowId: string): WorkflowCostData | null => {
   if (typeof window === "undefined") return null;

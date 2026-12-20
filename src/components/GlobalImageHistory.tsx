@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useWorkflowStore } from "@/store/workflowStore";
 import { ImageHistoryItem } from "@/types";
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 
 // Helper function for relative time display
 /**
@@ -78,7 +79,7 @@ function FanItem({
       title={`${formatRelativeTime(item.timestamp)}\n${item.prompt?.substring(0, 50) || ""}...`}
     >
       <img
-        src={item.image}
+        src={displaySrc(item.image, 512)}
         alt={`History ${index + 1}`}
         className="w-full h-full object-cover pointer-events-none"
         draggable={false}
@@ -187,7 +188,7 @@ function HistorySidebar({
             {/* Thumbnail */}
             <div className="w-14 h-14 rounded overflow-hidden shrink-0 border border-neutral-600 group-hover:border-blue-500 transition-colors">
               <img
-                src={item.image}
+                src={displaySrc(item.image, 512)}
                 alt={`History ${index + 1}`}
                 className="w-full h-full object-cover pointer-events-none"
                 draggable={false}

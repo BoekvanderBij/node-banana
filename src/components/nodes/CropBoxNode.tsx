@@ -19,13 +19,16 @@ import { loadImg } from "@/claude-canvas/cropDom";
 import { syncCrops } from "@/claude-canvas/CropKeeper";
 import { getSourceOutput } from "@/store/utils/connectedInputs";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
+import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
 
 type CropBoxNodeType = Node<CropBoxNodeData, "cropBox">;
 type Drag = { kind: "new" | "move" | "corner"; corner?: "nw" | "ne" | "sw" | "se"; start: { x: number; y: number }; startBox: Box };
 
-const MODE_LABEL: Record<CropMode, string> = { free: "Free", snap: "Snap", "1:1": "1:1", "16:9": "16:9", "21:9": "21:9" };
+const MODE_LABEL: Record<CropMode, string> = { free: "Free", snap: "Snap", "1:1": "1:1", "16:9": "16:9", "21:9": "21:9", "3:2": "3:2", "2:3": "2:3" };
 
 export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) {
+  const viewW = useDisplayWidth(id); // fork-only (media links): preview sized to the node on screen
   const updateNodeData = useWorkflowStore((s) => s.updateNodeData);
   const isRunning = useWorkflowStore((s) => nodeBusy(s, id)) /* fork-only: per node */;
   const showLabels = useShowHandleLabels(selected);
@@ -61,6 +64,12 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
       setSize(null);
       return;
     }
+    // fork-only (media links): the box maths need the real size; the keeper records it, so the
+    // full file is only loaded when it is unknown (the picture itself is a preview).
+    if (data.sourceWidth && data.sourceHeight) {
+      setSize({ W: data.sourceWidth, H: data.sourceHeight });
+      return;
+    }
     loadImg(data.sourceImage).then((img) => {
       if (cancelled) return;
       imgRef.current = img;
@@ -69,7 +78,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
     return () => {
       cancelled = true;
     };
-  }, [data.sourceImage]);
+  }, [data.sourceImage, data.sourceWidth, data.sourceHeight]);
 
   // Fit the picture into the node's preview area
   useEffect(() => {
@@ -187,7 +196,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
               onPointerCancel={onUp}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={data.sourceImage} alt="To crop" draggable={false} style={{ width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />
+              <img src={displaySrc(data.sourceImage, viewW)} alt="To crop" draggable={false} style={{ width: "100%", height: "100%", display: "block", pointerEvents: "none" }} />
               <ImageSizeBadge text={`${size.W} × ${size.H}`} />
               {box && (
                 <div

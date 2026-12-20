@@ -35,7 +35,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage as ndi
 
-LIB = r"D:\Files\branch.studio\nano-banana-photocraft\lib"
+LIB = os.path.join(os.path.expanduser("~"), "Files", "branch.studio", "nano-banana-photocraft", "lib")  # ~/Files is D:\Files on the PC
 MASK_LONG = 2048          # mask resolution handed to the node (long side)
 WORK = 512                # evidence is found at this size (long side)
 

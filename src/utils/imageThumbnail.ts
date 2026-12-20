@@ -1,3 +1,5 @@
+import { buildMediaLink, parseMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
+
 /**
  * Generates a lower-resolution JPEG thumbnail from a base64 image data URL.
  * Used for adaptive image resolution — rendering smaller images when nodes
@@ -9,6 +11,11 @@ export async function generateThumbnail(
   quality: number = 0.6
 ): Promise<string> {
   if (!base64DataUrl) return base64DataUrl;
+
+  // fork-only (media links): a stored image gets the server's cached JPEG preview instead of
+  // being decoded in full in the browser (2x for sharp edges on retina screens).
+  const link = parseMediaLink(base64DataUrl);
+  if (link) return buildMediaLink(link.workflowPath, link.id, maxDim * 2);
 
   return new Promise((resolve) => {
     const img = new Image();

@@ -2,6 +2,7 @@
 
 import { ReactNode, useCallback, useRef, useLayoutEffect } from "react";
 import { Node, NodeResizer, OnResize, useReactFlow } from "@xyflow/react";
+import { isImageNode } from "@/claude-canvas/imageWidth"; // fork-only: one width for image nodes
 import { useWorkflowStore } from "@/store/workflowStore";
 import { isPanningRef, isDraggingNodeRef } from "@/components/WorkflowCanvas";
 import { getMediaDimensions, calculateAspectFitSize } from "@/utils/nodeDimensions";
@@ -76,7 +77,7 @@ export function BaseNode({
   const currentNodeIds = useWorkflowStore((state) => state.currentNodeIds);
   const setHoveredNodeId = useWorkflowStore((state) => state.setHoveredNodeId);
   const isCurrentlyExecuting = currentNodeIds.includes(id);
-  const { getNodes, setNodes } = useReactFlow();
+  const { getNodes, setNodes, getNode } = useReactFlow();
 
   const settingsPanelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -313,7 +314,7 @@ export function BaseNode({
       data-tutorial={hasExpandedSettings ? dataTutorial : undefined}
     >
       <NodeResizer
-        isVisible={selected}
+        isVisible={selected && !isImageNode(getNode(id)?.type)} // fork-only (20 Dec 2026): image nodes have one width, height from the image
         minWidth={minWidth}
         minHeight={minHeight}
         lineClassName="!border-transparent"

@@ -8,6 +8,8 @@ import {
   setPending,
   removePending,
 } from "@/store/thumbnailCache";
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
+import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
 
 const EFFECTIVE_WIDTH_THRESHOLD = 200;
 const DEFAULT_NODE_WIDTH = 350;
@@ -94,7 +96,8 @@ export function useAdaptiveImageSrc(
     promise.catch(() => {});
   }, [fullSrc]);
 
+  // fork-only (media links): a stored image is shown from a preview sized to the node on screen
+  const viewW = useDisplayWidth(nodeId);
   if (!fullSrc) return null;
-
-  return shouldUseThumbnail && thumbnailSrc ? thumbnailSrc : fullSrc;
+  return shouldUseThumbnail && thumbnailSrc ? thumbnailSrc : displaySrc(fullSrc, viewW);
 }

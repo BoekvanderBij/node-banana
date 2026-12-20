@@ -139,6 +139,15 @@ const IMAGE_TARGET_OPTIONS: MenuOption[] = [
       </svg>
     ),
   },
+  { // fork-only: PhotoCraft live link
+    type: "photocraftLink",
+    label: "PhotoCraft",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0l4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0l-5.571 3-5.571-3" />
+      </svg>
+    ),
+  },
   { // fork-only: claude-canvas
     type: "maskChanges",
     label: "Mask to changes",
@@ -301,6 +310,15 @@ const TEXT_TARGET_OPTIONS: MenuOption[] = [
 
 // Define which nodes can provide sources for handle types (when dragging to a target handle)
 const IMAGE_SOURCE_OPTIONS: MenuOption[] = [
+  { // fork-only: 3D camera node
+    type: "sceneCamera",
+    label: "3D Camera",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
+      </svg>
+    ),
+  },
   {
     type: "imageInput",
     label: "Image Input",
@@ -382,6 +400,15 @@ const IMAGE_SOURCE_OPTIONS: MenuOption[] = [
     icon: (
       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-3-3v6M4 4h16v16H4z" />
+      </svg>
+    ),
+  },
+  { // fork-only: PhotoCraft live link
+    type: "photocraftLink",
+    label: "PhotoCraft",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0l4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0l-5.571 3-5.571-3" />
       </svg>
     ),
   },
@@ -862,6 +889,20 @@ export const ALL_NODE_OPTIONS: MenuOption[] = (() => {
     AUDIO_SOURCE_OPTIONS, AUDIO_TARGET_OPTIONS,
     THREE_D_SOURCE_OPTIONS, THREE_D_TARGET_OPTIONS,
   ];
+  // fork-only: nodes without handles never appear in a connection list, so add them here.
+  const standalone: MenuOption[] = [
+    {
+      type: "note",
+      label: "Note",
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <rect x="4.5" y="4.5" width="15" height="15" rx="1" />
+          <path strokeLinecap="round" d="M8 9.5h8M8 13h8M8 16.5h5" />
+        </svg>
+      ),
+    },
+  ];
+  lists.push(standalone);
   const seen = new Set<string>();
   const all: MenuOption[] = [];
   for (const list of lists) {

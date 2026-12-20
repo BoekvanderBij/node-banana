@@ -14,10 +14,13 @@ import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import type { PasteBackNodeData } from "@/types";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
+import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
+import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
 
 type PasteBackNodeType = Node<PasteBackNodeData, "pasteBack">;
 
 export function PasteBackNode({ id, data, selected }: NodeProps<PasteBackNodeType>) {
+  const viewW = useDisplayWidth(id); // fork-only (media links): preview sized to the node on screen
   const updateNodeData = useWorkflowStore((s) => s.updateNodeData);
   const regenerateNode = useWorkflowStore((s) => s.regenerateNode);
   const isRunning = useWorkflowStore((s) => nodeBusy(s, id)) /* fork-only: per node */;
@@ -41,7 +44,7 @@ export function PasteBackNode({ id, data, selected }: NodeProps<PasteBackNodeTyp
         <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
           {data.outputImage ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={data.outputImage} alt="Pasted back" className="w-full h-full object-contain" />
+            <img src={displaySrc(data.outputImage, viewW)} alt="Pasted back" className="w-full h-full object-contain" />
           ) : null}
           {data.outputImage ? (
             <ImageSizeBadge src={data.outputImage} />

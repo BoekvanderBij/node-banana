@@ -3,6 +3,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import * as crypto from "crypto";
 import { logger } from "@/utils/logger";
+import { resolveMediaLinks } from "@/lib/server/resolveMediaLinks"; // fork-only (media links)
 
 export const maxDuration = 300; // 5 minute timeout for large media operations
 
@@ -103,7 +104,7 @@ async function findExistingFileByHash(
 export async function POST(request: NextRequest) {
   let directoryPath: string | undefined;
   try {
-    const body = await request.json();
+    const body = await resolveMediaLinks(await request.json()); // fork-only (media links)
     directoryPath = body.directoryPath;
     const image = body.image;
     const video = body.video;

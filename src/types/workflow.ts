@@ -25,6 +25,7 @@ export interface WorkflowSaveConfig {
   directoryPath: string;
   generationsPath: string | null;
   lastSavedAt: number | null;
+  lastOpenedAt?: number | null; // fork-only: Recent list counts opens too
   useExternalImageStorage?: boolean;  // Whether to store images as files vs embedded base64
 }
 
@@ -53,4 +54,5 @@ export interface NodeGroup {
   size: { width: number; height: number };
   locked?: boolean;
   isNbpInput?: boolean;
+  collapsed?: boolean; // fork-only (fold groups): folded into one box; missing = unfolded
 }

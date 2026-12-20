@@ -14,6 +14,7 @@ import type { ComfyAppNodeData } from "@/types";
 import type { ComfyAppInput, ComfyResolvedOutput } from "@/lib/comfy/types";
 import { buildComfyHeaders, comfyConfigError, getComfySettings } from "@/lib/comfy/settings";
 import type { NodeExecutionContext } from "./types";
+import { isMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
 
 /** Polling cadence — starts responsive, then backs off for long renders. */
 const INITIAL_INTERVAL = 1500;
@@ -405,7 +406,7 @@ function describeRun(
   params: Record<string, unknown>
 ): string {
   const text = Object.values(inputs)
-    .filter((value) => !value.startsWith("data:"))
+    .filter((value) => !value.startsWith("data:") && !isMediaLink(value)) // fork-only (media links)
     .join(" · ")
     .slice(0, 400);
   if (text) return `${appName}: ${text}`;
