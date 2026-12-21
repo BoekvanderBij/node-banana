@@ -934,6 +934,58 @@ export interface KieMediaResultInput {
   capabilities: string[];
 }
 
+/** fork-only: the IJG quality (1-100) a JPEG was saved at, read from its luminance table; null when not a JPEG. */
+export function jpegQuality(buf: Uint8Array): number | null {
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  const std = [16,11,10,16,24,40,51,61,12,12,14,19,26,58,60,55,14,13,16,24,40,57,69,56,14,17,22,29,51,87,80,62,
+    18,22,37,56,68,109,103,77,24,35,55,64,81,104,113,92,49,64,78,87,103,121,120,101,72,92,95,98,112,100,103,99];
+  const stdSum = std.reduce((x, y) => x + y, 0);
+  let i = 2;
+  while (i + 4 < buf.length && buf[i] === 0xff) {
+    while (buf[i + 1] === 0xff && i + 5 < buf.length) i++; // fill bytes before a marker (T.81 B.1.1.2)
+    const marker = buf[i + 1], len = (buf[i + 2] << 8) | buf[i + 3];
+    if (marker === 0xdb) {
+      let j = i + 4;
+      while (j < i + 2 + len) {
+        const precision = buf[j] >> 4, table = buf[j] & 15, size = precision ? 2 : 1;
+        if (j + 1 + 64 * size > buf.length) return null; // truncated table
+        if (table === 0) {
+          let sum = 0;
+          for (let k = 0; k < 64; k++) sum += precision ? (buf[j + 1 + 2 * k] << 8) | buf[j + 2 + 2 * k] : buf[j + 1 + k];
+          const scale = (sum / stdSum) * 100;
+          return Math.max(1, Math.min(100, Math.round(scale <= 100 ? 100 - scale / 2 : 5000 / scale)));
+        }
+        j += 1 + 64 * size;
+      }
+    }
+    if (marker === 0xda) break;
+    i += 2 + len;
+  }
+  return null;
+}
+
+/**
+ * fork-only (21 Dec 2026): a pattern we observed, not one Kie documents. Of 65 Nano Banana 3 8K results, the
+ * files named after the task ID were saved at JPEG quality 99. Sixteen came back with another name; five of those
+ * were saved at quality 93 and, on the same shot, held about a quarter of the fine detail, billed in full.
+ * Returns a warning, or undefined. Measured on nano-banana-3 only, so other models are not checked.
+ */
+export function kieRouteWarning(
+  model: unknown, taskId: unknown, url: string, sizeMB: number, quality: number | null, credits?: unknown,
+): string | undefined {
+  if (typeof model !== "string" || !model.startsWith("nano-banana-3")) return undefined;
+  if (typeof taskId !== "string" || !taskId) return undefined;
+  const fileName = url.split("?")[0].split("/").pop() || "";
+  const billed = typeof credits === "number" ? `, billed ${credits} credits` : "";
+  if (quality !== null && quality < 97) {
+    return `Kie file saved at JPEG quality ${quality} (${fileName}, ${sizeMB.toFixed(1)} MB${billed}; ` +
+      `the full results we measured were at 99). It may hold less detail. Check it before use.`;
+  }
+  if (fileName.startsWith(taskId)) return undefined;
+  return `Kie file not named after its task (${fileName}, ${sizeMB.toFixed(1)} MB${billed}; task ${taskId}). ` +
+    `Some files named this way held less detail (our observation, not Kie's documentation). Check it before use.`;
+}
+
 /**
  * Fetch the final media result from completed Kie poll data.
  * Extracts media URL, downloads, converts to base64.
@@ -1120,11 +1172,15 @@ export async function fetchKieMediaResult(
   const mediaBase64 = Buffer.from(mediaArrayBuffer).toString("base64");
   console.log(`[API:${requestId}] SUCCESS - Returning ${isVideo ? "video" : "image"}`);
 
+  const routeWarning = isVideo ? undefined : kieRouteWarning( // fork-only
+    data?.model, data?.taskId, mediaUrl, mediaSizeMB, jpegQuality(new Uint8Array(mediaArrayBuffer)), data?.creditsConsumed);
+  if (routeWarning) console.warn(`[API:${requestId}] ${routeWarning}`);
   const outputs: GenerationOutput["outputs"] = [
     {
       type: isVideo ? "video" : "image",
       data: `data:${contentType};base64,${mediaBase64}`,
       url: mediaUrl,
+      ...(routeWarning ? { warning: routeWarning } : {}),
     },
   ];
   // fork-only: a multi-image result (NB3 layers: background + one PNG per element) keeps every file, in Kie's order

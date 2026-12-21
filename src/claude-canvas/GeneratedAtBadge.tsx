@@ -7,7 +7,7 @@
  */
 "use client";
 
-type Entry = { timestamp?: number };
+type Entry = { timestamp?: number; warning?: string };
 
 function when(ts: number): string {
   const d = new Date(ts);
@@ -24,6 +24,18 @@ export function GeneratedAtBadge({ history, index, raised }: { history?: Entry[]
   const ts = list[i]?.timestamp;
   if (!ts) return null;
   const newest = i === 0;
+  const warning = list[i]?.warning; // fork-only, 21 Dec 2026: a Kie file that may hold less detail
+  if (warning) {
+    const quality = warning.match(/JPEG quality (\d+)/)?.[1];
+    return (
+      <span
+        className={`absolute left-1 ${raised ? "bottom-9" : "bottom-1"} z-10 select-none rounded px-2 py-1 text-[14px] font-semibold leading-none bg-red-950/90 text-red-300`}
+        title={warning}
+      >
+        {`Check file · ${quality ? `JPEG ${quality}` : "Kie name"} · ${when(ts)}`}
+      </span>
+    );
+  }
   return (
     <span
       className={`absolute left-1 ${raised ? "bottom-9" : "bottom-1"} z-10 pointer-events-none select-none rounded px-2 py-1 text-[14px] font-semibold leading-none ${

@@ -19,7 +19,7 @@ export const clearFalInputMappingCache = _clearFalInputMappingCache;
  * Build the final NextResponse for a completed generation output.
  * Shared by the synchronous generate route and the async poll route.
  */
-export function buildMediaResponse(output: { type: string; data: string; url?: string }): NextResponse {
+export function buildMediaResponse(output: { type: string; data: string; url?: string; warning?: string }): NextResponse {
   if (output.type === "3d") {
     return NextResponse.json<GenerateResponse>({
       success: true,
@@ -52,5 +52,6 @@ export function buildMediaResponse(output: { type: string; data: string; url?: s
     success: true,
     image: output.data,
     contentType: "image",
+    ...(output.warning ? { warning: output.warning } : {}), // fork-only
   });
 }

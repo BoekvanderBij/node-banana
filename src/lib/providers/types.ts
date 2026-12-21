@@ -110,6 +110,8 @@ export interface GenerationOutput {
     data: string;
     /** Original URL if applicable (e.g., from provider CDN) */
     url?: string;
+    /** fork-only: the provider delivered a file that needs checking (Kie second route) */
+    warning?: string;
   }>;
   /** Error message if success is false */
   error?: string;

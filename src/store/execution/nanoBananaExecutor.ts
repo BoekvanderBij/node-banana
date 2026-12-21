@@ -194,12 +194,13 @@ export async function executeNanoBanana(
         }
 
         // Add to node's carousel history
-        const newHistoryItems = entries.map((e) => ({
+        const newHistoryItems = entries.map((e, i) => ({
           id: e.imageId,
           timestamp,
           prompt: e.prompt,
           aspectRatio: nodeData.aspectRatio,
           model: nodeData.model,
+          ...(i === 0 && result.warning ? { warning: result.warning as string } : {}), // fork-only
         }));
         const updatedHistory = [...newHistoryItems, ...(nodeData.imageHistory || [])].slice(0, 50);
 

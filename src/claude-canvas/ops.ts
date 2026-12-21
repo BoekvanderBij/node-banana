@@ -81,6 +81,8 @@ function describe(n: WorkflowNode) {
   }
   const hasOutput = !!(d.outputImage || d.outputImageRef || d.outputVideo || d.outputText);
   if (hasOutput) out.hasOutput = true;
+  const shown = (d.imageHistory as { warning?: string }[] | undefined)?.[(d.selectedHistoryIndex as number) ?? 0];
+  if (shown?.warning) out.warning = shown.warning; // fork-only: a Kie file that may hold less detail (21 Dec 2026)
   return out;
 }
 

@@ -29,6 +29,7 @@ export interface GenerateResponse {
   audioUrl?: string; // For large audio, return URL directly
   model3dUrl?: string; // For 3D models, return GLB URL directly
   images?: string[]; // fork-only: every image of a multi-image result (NB3 layers), first = `image`
+  warning?: string; // fork-only: the provider delivered a file that needs checking (Kie second route)
   contentType?: "image" | "video" | "3d" | "audio";
   error?: string;
   // Client-side polling fields (for long-running Kie tasks)

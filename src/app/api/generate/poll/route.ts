@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
         image: output.data,
         images: result.outputs!.filter((o) => o.type === "image").map((o) => o.data),
         contentType: "image",
+        ...(output.warning ? { warning: output.warning } : {}), // fork-only
       });
     }
 

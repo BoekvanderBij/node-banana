@@ -172,6 +172,7 @@ export interface CarouselImageItem {
   prompt: string;
   aspectRatio: AspectRatio;
   model: ModelType;
+  warning?: string; // fork-only: the provider delivered a file that needs checking (Kie second route)
 }
 
 /**
