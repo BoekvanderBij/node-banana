@@ -682,6 +682,11 @@ function revokeNodeBlobUrls(nodes: WorkflowNode[]): void {
   }
 }
 
+// fork-only (21 Dec 2026): a project's runs live in <project folder>/generations. Nothing in the app picks another
+// folder, and a stored path outlived a moved or renamed project: the history arrows then found no file and stayed put.
+export const generationsDirFor = (dir: string | null | undefined): string | null =>
+  dir ? `${dir}${dir.includes("\\") ? "\\" : "/"}generations` : null;
+
 const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
   nodes: [],
   edges: [],
@@ -2868,10 +2873,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       workflowName: workflow.name,
       saveDirectoryPath: directoryPath || null,
       lastSaveError: null,
-      // fork-only: a project this browser has not saved before (made on disk, opened by path)
-      // has no saved config; without this the history arrows could not load anything.
-      // fork-only (21 Dec 2026): a project moved to another folder keeps no stale generations path.
-      generationsPath: (savedConfig?.directoryPath === directoryPath ? savedConfig?.generationsPath : null) || (directoryPath ? `${directoryPath}${directoryPath.includes("\\") ? "\\" : "/"}generations` : null),
+      // fork-only (21 Dec 2026): always the project's own generations folder, never a stored path (see generationsDirFor).
+      generationsPath: generationsDirFor(directoryPath),
       lastSavedAt: savedConfig?.lastSavedAt || null,
       hasUnsavedChanges: false,
       // Restore cost data
@@ -2975,9 +2978,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
 
   // Auto-save actions
   setWorkflowMetadata: (id: string, name: string, path: string, generationsPath?: string | null) => {
-    // Auto-derive generationsPath: use provided value, fall back to existing, then auto-derive
-    const currentGenPath = get().generationsPath;
-    const derivedGenerationsPath = generationsPath ?? currentGenPath ?? `${path}/generations`;
+    // fork-only (21 Dec 2026): a provided value, else this project's own folder; the previous project's path is not kept.
+    const derivedGenerationsPath = generationsPath ?? generationsDirFor(path);
 
     set({
       workflowId: id,
