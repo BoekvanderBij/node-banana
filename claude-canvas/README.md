@@ -128,10 +128,27 @@ which took boxes as typed numbers.
 
 - **Crop** (`cropBox`): connect an image; drag in it. Outside the box: draw a new box. Inside:
   move. A corner: resize (the opposite corner stays). Shape buttons: **Free**, **Snap** (on
-  release the box jumps to the nearest Nano Banana aspect), **1:1**, **16:9**, **21:9**. Shapes
-  are the model's PIXELS, not its names (Nano Banana 2.1 at 2K: 2752x1536 for 16:9, 3168x1344
-  for 21:9), so the result comes back without stretch; the line under the image says which
-  aspect to set on the Nano Banana node. Outputs: **Crop** (`image`), **Original**
+  release the box jumps to the nearest Nano Banana aspect), **1:1**, **16:9**, **21:9**, **3:2**,
+  **2:3**. Shapes are the model's PIXELS, not its names, so the result comes back without
+  stretch; the line under the image says which model and aspect to set on the Nano Banana node.
+  **Model switch** above the shapes, **NB 2.1 | NB 3** (21 Dec 2026): picks whose pixels the
+  shapes use (`model`: `nb21` or `nb3`). A crop without `model` is NB 2.1, so every crop made
+  before the switch keeps its box; new Crop nodes start on NB 2.1. Clicking the other model
+  refits the box like a shape change (grows around its centre, never shrinks); loading a project
+  or reloading the image never refits. The Box output writes `model` when the node has one.
+
+  | Aspect | Nano Banana 2.1 (2K, 30 Nov 2026) | Nano Banana 3 (21 Dec 2026) |
+  |---|---|---|
+  | 1:1 | 1x1 | 1x1 |
+  | 16:9 | 2752x1536 | 2720x1530 |
+  | 21:9 | 3168x1344 | 6122x2624 |
+  | 9:16 | 1536x2752 (assumed) | 1530x2720 (seen at 3060x5440) |
+  | 4:3, 3:4 | nominal | 4672x3504, 3504x4672 |
+  | 3:2, 2:3 | nominal | 4992x3328, 3328x4992 |
+  | 5:4, 4:5 | nominal | nominal |
+
+  NB3 results in crops cut to the 2.1 shapes came back about 1% off and pasted with seams.
+  Outputs: **Crop** (`image`), **Original**
   (`image-original`), **Box** (`text-box`, JSON with x0..y1 and the image size). Crops live in
   the browser, lossless PNG; only box and shape are saved, the crop is made again on open.
   The box belongs to the node: reconnecting or reopening keeps it exactly; an image of another
@@ -159,7 +176,10 @@ Typical lane: Image → Crop → (Crop) Nano Banana → Mask to changes (Crop, N
 Paste back (Crop's Original, Mask's output, Crop's Box).
 
 Box maths: `src/claude-canvas/cropBox.ts` (pure) and `scripts/_box.py` (same rule, same
-rounding: half up, like `Math.round`). Keep the ratio tables of both in step.
+rounding: half up, like `Math.round`). Keep the ratio tables of both in step:
+`python3 claude-canvas/tests/box_tables_check.py` compares them. In the Crop and Paste back
+scripts the NB3 shapes are the ratios `nb3-1:1`, `nb3-16:9`, `nb3-21:9`, `nb3-9:16`, `nb3-4:3`,
+`nb3-3:4`, `nb3-3:2`, `nb3-2:3`; `nb-16:9` and `nb-21:9` stay Nano Banana 2.1's.
 
 ## NB3 Layers model (fork-only, 10 Dec 2026, paid)
 
@@ -222,14 +242,16 @@ runs Blender locally from exactly that view. Free: no paid model, only the local
 
 ## Tests (run after every change to these nodes)
 
-1. `npx vitest run src/claude-canvas/__tests__/cropBox.test.ts`: box maths, 11 tests.
+1. `npx vitest run src/claude-canvas/__tests__/cropBox.test.ts`: box maths, 25 tests (NB3 shapes, and
+   that a crop without a model behaves exactly as before). `python3 claude-canvas/tests/box_tables_check.py`:
+   the shape tables of cropBox.ts and `_box.py` agree.
 2. `npx tsc --noEmit -p .`: no errors outside test files.
 3. `npx vitest run`: compare with the baseline. On 30 Nov 2026 the committed version already
    failed 138 tests in 20 files (`localStorage` missing in the test environment on Node 26);
    with these nodes: the same 138, plus the 11 new ones passing.
-4. With Node Banana running: `node claude-canvas/tests/e2e_crop_paste.mjs <image.jpg> <empty
-   folder>`: 13 end-to-end checks in headless Chrome (drawing, moving, resizing, every shape,
-   crop size, exact round trip, save + reopen, project file size). Free.
+4. With Node Banana running (`NB_URL`, default http://localhost:3000): `node claude-canvas/tests/e2e_crop_paste.mjs
+   <image.jpg> <empty folder>`: end-to-end checks in headless Chrome (drawing, moving, resizing, every shape, the
+   NB 2.1 | NB 3 switch, crop size, exact round trip, save + reopen, project file size). Free.
 5. Mask to changes: run a swap pair through it and look at the View: Difference preview.
 
 Never put a link to `node_modules` inside a folder git will delete (`git worktree remove`
@@ -264,7 +286,12 @@ canvas as the minimap does, with group names and the wires that cross groups in 
 a lane hard to read: titles without a lane code (`A01`), numbers going down along a wire, wires right to left or behind
 another node (drawn as React Flow's bezier; also along the main row: move the node down out of the wire's way), nodes in
 one row whose top edges differ (routers align among routers), overlaps, a lane spread over groups, an image feeding several inputs without a router,
-other nodes within 200 px. `--map` draws the lane as boxes, titles and wires. `state` reports `w`/`h` per node since
+other nodes within 200 px, and a Crop whose shape is not what the Nano Banana node it feeds returns (rule 12, 21 Dec
+2026: the crop's image output into the node's `image` input, directly or through routers; the node's model from
+`selectedModel` and aspect from `parameters.aspect_ratio`; nano-banana-3 = NB3's pixels, nano-banana-2-1 and
+nano-banana-pro = 2.1's, other models and `auto` skipped; a fixed shape must name that model and aspect, a free or snap
+box must be within 0.3% of the pixel ratio). The pair is checked when either end is in the batch, also outside lanes;
+`state` gives each Crop's `crop: {mode, model, box}` for it. `--map` draws the lane as boxes, titles and wires. `state` reports `w`/`h` per node since
 15 Dec (`ops.ts`, `describe`); a tab on older code reports none and the check uses usual sizes per type ("est.").
 
 ## Routers and inputs: how a project is wired (Boek, 11 Dec 2026; one image per input 15 Dec 2026)
@@ -353,6 +380,9 @@ one sentence to that row's prompt saying the red is only a marker. With nothing 
   types/nodes.ts, nodeDefaults.ts, quickstart/validation.ts, nodes/index.ts, WorkflowCanvas.tsx, FloatingActionBar.tsx.
   Display only, never runs: the first wired image full width, the rest side by side under it, on white.
 - `src/claude-canvas/cropBox.ts` + `CropBoxNode.tsx` — crop shapes 3:2 and 2:3 added (11 Dec 2026)
+- `src/types/nodes.ts` `CropBoxNodeData` — optional `model` (`nb21` | `nb3`), the Crop node's model switch (21 Dec 2026);
+  `CropBoxNode.tsx`, `CropKeeper.tsx`, `cropPasteExecutors.ts`, `cropBox.ts` pass it on; `ops.ts` `describe` gives
+  Crop nodes `crop: {mode, model, box}` for lint.py
 - `src/store/utils/connectedInputs.ts` — a paint (annotation) node with no strokes passes its input on, live (11 Dec 2026)
 - `src/store/workflowStore.ts` — one store per page across hot reloads (`__nbWorkflowStore`, 15 Dec 2026): a code change no
   longer leaves the canvas on an empty "Untitled" while ops still change the old store; the tab saves, waits until

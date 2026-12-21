@@ -135,7 +135,8 @@ def layout_check(batch, out):
     report, bright = {}, set()
     for key in sorted(keys):
         if key.startswith("node:"):
-            report[key[5:]] = ["not in a lane: no lane code and no group"]
+            nodes = {n["id"]: lint.sized(n) for n in st["nodes"]}  # a Crop/Nano Banana pair is checked outside lanes too
+            report[key[5:]] = ["not in a lane: no lane code and no group"] + lint.crop_shape_problems(st, nodes, {key[5:]})
             bright.add(key[5:])
             continue
         r = lint.check(st, key)

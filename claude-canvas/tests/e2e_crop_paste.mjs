@@ -2,15 +2,16 @@
 //
 //   node claude-canvas/tests/e2e_crop_paste.mjs <image.jpg> <empty work folder>
 //
-// Needs Node Banana running on :3000 (the code under test) and Chrome. Builds its own test
+// Needs Node Banana running (the code under test; NB_URL, default http://localhost:3000) and Chrome. Builds its own test
 // project in the work folder (Image -> Crop -> Paste back, all three wires), then checks:
 // default box, drawing / moving / corner-resizing with the mouse, every shape mode (exact model
-// pixel ratio, snap to the nearest aspect), crop size, an exact round trip (unedited crop pasted
+// pixel ratio, snap to the nearest aspect), the NB 2.1 | NB 3 model switch, crop size, an exact round trip (unedited crop pasted
 // back = the original, pixel for pixel), save + reopen (box kept, crop made again, no images in
 // the project file). Prints PASS/FAIL per check; exit code 1 if any check fails. Free: no model runs.
 import { spawn, spawnSync } from "node:child_process";
 import { writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 
+const BASE = process.env.NB_URL || "http://localhost:3000";
 const IMG = process.argv[2];
 const S = process.argv[3];
 if (!IMG || !S) { console.error("usage: node e2e_crop_paste.mjs <image> <empty work folder>"); process.exit(2); }
@@ -74,7 +75,7 @@ const cropData = () => {
 };
 
 await cmd("Page.enable"); await cmd("Runtime.enable");
-await cmd("Page.navigate", { url: "http://localhost:3000" });
+await cmd("Page.navigate", { url: BASE });
 await sleep(5000);
 await evaluate(`localStorage.setItem('node-banana-ftux-completed','true')`);
 await cmd("Page.reload");
@@ -132,6 +133,22 @@ const se2 = await rectOf(`document.querySelector('.react-flow__node-cropBox [dat
 await drag(se2.x + se2.w / 2, se2.y + se2.h / 2, se2.x + se2.w / 2 - 60, se2.y + se2.h / 2 + 10);
 d = cropData();
 check("21:9: resizing a corner keeps 21:9", Math.abs(ratioOf(d.box) - 3168 / 1344) / (3168 / 1344) < 0.003, `ratio ${ratioOf(d.box).toFixed(4)}`);
+// 5b. model switch: NB 3 refits the 21:9 box to NB3's pixels (grows, never shrinks); NB 2.1 back to 2.1's
+{
+  const b5 = cropData().box;
+  await clickRect(await modeBtn("NB 3"));
+  d = cropData();
+  const bt = JSON.parse(d.boxText);
+  check("NB 3: the 21:9 box takes Nano Banana 3's pixels and grows", d.model === "nb3" && Math.abs(ratioOf(d.box) - 6122 / 2624) / (6122 / 2624) < 0.003
+    && d.box.x1 - d.box.x0 >= b5.x1 - b5.x0 && d.box.y1 - d.box.y0 >= b5.y1 - b5.y0 && bt.model === "nb3" && bt.modelPixels === "6122x2624",
+    `ratio ${ratioOf(d.box).toFixed(4)} vs ${(6122 / 2624).toFixed(4)}, ${JSON.stringify(b5)} -> ${JSON.stringify(d.box)}, text ${d.boxText}`);
+  await clickRect(await modeBtn("16:9"));
+  d = cropData();
+  check("NB 3: 16:9 is 2720x1530", Math.abs(ratioOf(d.box) - 2720 / 1530) / (2720 / 1530) < 0.003, `ratio ${ratioOf(d.box).toFixed(4)}`);
+  await clickRect(await modeBtn("NB 2.1"));
+  d = cropData();
+  check("NB 2.1: back to 2.1's 16:9 (2752x1536)", d.model === "nb21" && Math.abs(ratioOf(d.box) - 2752 / 1536) / (2752 / 1536) < 0.003, `ratio ${ratioOf(d.box).toFixed(4)}`);
+}
 await clickRect(await modeBtn("Snap"));
 await setBox({ x0: 1500, y0: 50, x1: 1900, y1: 200 }, "snap");
 await drag(area.x + area.w * 0.1, area.y + area.h * 0.2, area.x + area.w * 0.6, area.y + area.h * 0.8);  // ~ 1000x800 -> 5:4

@@ -4,8 +4,9 @@
  * Crop node (fork-only, claude-canvas). Shows the input image; drag a selection in it.
  * Drag outside the box: a new box. Drag inside: move. Drag a corner: resize.
  * Shape: Free, Snap (to the nearest Nano Banana aspect, on release) or a fixed aspect, in the
- * model's own pixel ratio (cropBox.ts). Outputs: the crop (image), the original (image-original)
- * and the box (text-box, JSON) for the Paste back node.
+ * model's own pixel ratio (cropBox.ts). Model: NB 2.1 or NB 3 (missing = 2.1), whose pixel shapes
+ * the box takes; switching refits the box like a shape change does. Outputs: the crop (image),
+ * the original (image-original) and the box (text-box, JSON) for the Paste back node.
  */
 import { useEffect, useRef, useState } from "react";
 import { Handle, Position, NodeProps, Node } from "@xyflow/react";
@@ -14,7 +15,7 @@ import { HandleLabel } from "./HandleLabel";
 import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import type { CropBoxNodeData } from "@/types";
-import { applyMode, aspectForMode, clampBox, CROP_MODES, dragCorner, moveBox, type Box, type CropMode } from "@/claude-canvas/cropBox";
+import { applyMode, aspectForMode, clampBox, CROP_MODEL_NAME, CROP_MODELS, CROP_MODES, dragCorner, moveBox, type Box, type CropMode, type CropModel } from "@/claude-canvas/cropBox";
 import { loadImg } from "@/claude-canvas/cropDom";
 import { syncCrops } from "@/claude-canvas/CropKeeper";
 import { getSourceOutput } from "@/store/utils/connectedInputs";
@@ -26,6 +27,7 @@ type CropBoxNodeType = Node<CropBoxNodeData, "cropBox">;
 type Drag = { kind: "new" | "move" | "corner"; corner?: "nw" | "ne" | "sw" | "se"; start: { x: number; y: number }; startBox: Box };
 
 const MODE_LABEL: Record<CropMode, string> = { free: "Free", snap: "Snap", "1:1": "1:1", "16:9": "16:9", "21:9": "21:9", "3:2": "3:2", "2:3": "2:3" };
+const MODEL_LABEL: Record<CropModel, string> = { nb21: "NB 2.1", nb3: "NB 3" };
 
 export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) {
   const viewW = useDisplayWidth(id); // fork-only (media links): preview sized to the node on screen
@@ -41,6 +43,8 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
   const dragRef = useRef<Drag | null>(null);
 
   const mode: CropMode = data.mode ?? "free";
+  const model: CropModel = data.model ?? "nb21";
+  const modelName = CROP_MODEL_NAME[model];
   const box = draft ?? data.box;
 
   // Backup for the app-wide CropKeeper: a visible Crop node asks for its crop itself whenever
@@ -53,7 +57,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
   });
   useEffect(() => {
     void syncCrops();
-  }, [upstreamSig, data.box, data.mode]);
+  }, [upstreamSig, data.box, data.mode, data.model]);
 
   // The picture, for display only. Input syncing, the default box and the crop itself are made
   // by CropKeeper (claude-canvas), so they also happen while this node is off screen.
@@ -100,7 +104,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
   };
   const fixedRatio = () => {
     if (mode === "free" || mode === "snap") return null;
-    const a = aspectForMode(mode, { x0: 0, y0: 0, x1: 1, y1: 1 });
+    const a = aspectForMode(mode, { x0: 0, y0: 0, x1: 1, y1: 1 }, model);
     return a ? a.w / a.h : null;
   };
 
@@ -146,17 +150,24 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
     setDraft(null);
     if (!b) return;
     const tooSmall = Math.abs(b.x1 - b.x0) < 8 || Math.abs(b.y1 - b.y0) < 8;
-    const r = applyMode(mode, tooSmall ? data.box! : clampBox(b, size.W, size.H), size.W, size.H);
+    const r = applyMode(mode, tooSmall ? data.box! : clampBox(b, size.W, size.H), size.W, size.H, model);
     updateNodeData(id, { box: r.box, cut: r.cut });
   };
   const setMode = (m: CropMode) => {
     if (!size || !data.box) return updateNodeData(id, { mode: m });
-    const r = applyMode(m, data.box, size.W, size.H);
+    const r = applyMode(m, data.box, size.W, size.H, model);
     updateNodeData(id, { mode: m, box: r.box, cut: r.cut });
+  };
+  // Another model: the box takes that model's shape, growing around its centre (never shrinks).
+  const setModel = (m: CropModel) => {
+    if (m === model) return;
+    if (!size || !data.box) return updateNodeData(id, { model: m });
+    const r = applyMode(mode, data.box, size.W, size.H, m);
+    updateNodeData(id, { model: m, box: r.box, cut: r.cut });
   };
 
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
-  const a = box ? aspectForMode(mode, box) : null;
+  const a = box ? aspectForMode(mode, box, model) : null;
   const bw = box ? box.x1 - box.x0 : 0, bh = box ? box.y1 - box.y0 : 0;
 
   return (
@@ -172,11 +183,23 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
 
       <div className="flex flex-col gap-1.5 w-full h-full p-1.5">
         <div className="flex gap-1">
+          {CROP_MODELS.map((m) => (
+            <button
+              key={m}
+              className={`nodrag flex-1 text-[11px] rounded py-1 ${model === m ? "bg-[#DDF247] text-black" : "bg-neutral-800 hover:bg-neutral-700 text-neutral-200"}`}
+              title={`Shapes in the pixels ${CROP_MODEL_NAME[m]} returns`}
+              onClick={() => setModel(m)}
+            >
+              {MODEL_LABEL[m]}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-1">
           {CROP_MODES.map((m) => (
             <button
               key={m}
               className={`nodrag flex-1 text-[11px] rounded py-1 ${mode === m ? "bg-[#DDF247] text-black" : "bg-neutral-800 hover:bg-neutral-700 text-neutral-200"}`}
-              title={m === "snap" ? "Jumps to the nearest Nano Banana aspect when you let go" : m === "free" ? "Any shape" : `Exactly the pixels Nano Banana returns for ${m}`}
+              title={m === "snap" ? `Jumps to the nearest ${modelName} aspect when you let go` : m === "free" ? "Any shape" : `Exactly the pixels ${modelName} returns for ${m}`}
               onClick={() => setMode(m)}
             >
               {MODE_LABEL[m]}
@@ -226,7 +249,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
           {box && size ? (
             <>
               {Math.abs(bw)} × {Math.abs(bh)} px at {Math.min(box.x0, box.x1)},{Math.min(box.y0, box.y1)}
-              {a ? <> · set Nano Banana to <span className="text-[#DDF247]">{a.name}</span>{a.measured ? "" : " (ratio not measured yet)"}</> : " · free shape"}
+              {a ? <> · set {modelName} to <span className="text-[#DDF247]">{a.name}</span>{a.measured ? "" : " (ratio not measured yet)"}</> : " · free shape"}
               {data.cut && !draft ? <div className="text-amber-400">The image is too small for this shape: part of what you framed is cut off.</div> : null}
             </>
           ) : null}

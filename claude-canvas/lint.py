@@ -20,6 +20,12 @@ instead of by eye. Rules (Boek, 15 Dec 2026):
       only the height changes (Boek, 20 Dec 2026; src/claude-canvas/imageWidth.ts).
   9. One image per input: no two image wires on one input (a router holds one image too). Video, 3D, GIF,
      gallery, video stitch and ComfyUI nodes are exempt (src/claude-canvas/imageSlots.ts).
+  12. A Crop feeding a Nano Banana node's image input (directly or through routers) has the shape that node
+      returns, so the result pastes back without stretch (21 Dec 2026). The node's model comes from its
+      selectedModel (state: `model`), its aspect from parameters.aspect_ratio: nano-banana-3 returns NB3's pixels,
+      nano-banana-2-1 and nano-banana-pro 2.1's (scripts/_box.py ASPECTS); other models and aspect "auto" are
+      skipped. A crop in a fixed shape must name that model (missing = nb21) and that aspect; a free or snap
+      crop's box must be within 0.3% of the model's pixel ratio for the aspect.
 --map draws the lane as boxes, titles and wires (readable at any zoom). --overview draws the whole canvas the way
 the minimap does (same data: every node's place and measured size), with group names, the lane bright, the rest dim
 and every wire that crosses from one group to another in red: those are the lines across the canvas. nb.py runs this
@@ -30,6 +36,19 @@ reports none, and the check then uses the usual sizes per node type (marked "est
 import argparse, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _aspects():
+    """The model pixel tables from scripts/_box.py (same as src/claude-canvas/cropBox.ts), loaded by path so the
+    scripts folder does not go on sys.path of nb.py, which imports this file."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("nb_box", os.path.join(HERE, "scripts", "_box.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.ASPECTS
+
+
+ASPECTS = _aspects()
 CODE = re.compile(r"^([A-Z])(\d{2})\b")
 EST = {"sceneCamera": (640, 620), "prompt": (480, 300), "router": (220, 120), "imageInput": (640, 427), "nanoBanana": (640, 430),
        "imageCompare": (640, 477), "script": (640, 480), "cropBox": (640, 520), "maskChanges": (640, 830),
@@ -176,6 +195,7 @@ def check(s, key):
         w, h = n["w"], n["h"]
         if n["x"] < bx1 and bx0 < n["x"] + w and n["y"] < by1 and by0 < n["y"] + h:
             problems.append("too close to the lane: %s %r" % (n["id"], n.get("title")))
+    problems.extend(crop_shape_problems(s, nodes, ids))  # rule 12
     groups = {n.get("group") for n in lane}
     if len(groups) != 1 or None in groups:
         problems.append("lane spread over groups: %s" % sorted(map(str, groups)))
@@ -185,6 +205,64 @@ def check(s, key):
         if stray:
             problems.append("group %s also holds: %s" % (g, ", ".join(stray)))
     return {"key": key, "lane": lane, "edges": edges, "nodes": nodes, "problems": problems, "skips": skips, "est": est}
+
+
+NB_MODELS = {"nano-banana-3": "nb3", "nano-banana-2-1": "nb21", "nano-banana-pro": "nb21"}  # model id -> shape table
+SHAPE_TOL = 0.003  # a free or snap crop within 0.3% of the model's pixel ratio fits back without visible stretch
+
+
+def crops_into(s, nodes, nid):
+    """The Crop nodes whose crop (output `image`) reaches the main image input of node nid, directly or through routers."""
+    found, seen = [], {nid}
+    todo = [(nid, ("image",))]
+    while todo:
+        t, handles = todo.pop()
+        for e in s["edges"]:
+            if e["to"] != t or (e.get("toHandle") or "image") not in handles or e["from"] in seen:
+                continue
+            seen.add(e["from"])
+            src = nodes.get(e["from"])
+            if not src:
+                continue
+            if src["type"] == "cropBox" and (e.get("fromHandle") or "image") == "image":
+                found.append(src)
+            elif src["type"] == "router":
+                todo.append((src["id"], ("image", "generic-input")))
+    return found
+
+
+def crop_shape_problems(s, nodes, ids):
+    """Rule 12 for every Crop -> Nano Banana pair with either end among ids (a lane, or the nodes a batch touched), so
+    changing the crop or the model's node both bring it up, also when the two sit in different lanes or none."""
+    out = []
+    for n in s["nodes"]:
+        if n["type"] == "nanoBanana":
+            out += [p for c, p in _crop_shape_pairs(s, nodes, nodes.get(n["id"], n)) if c in ids or n["id"] in ids]
+    return out
+
+
+def _crop_shape_pairs(s, nodes, n):
+    """(crop id, problem) for each crop on one Nano Banana node's image input whose shape is not what the node returns."""
+    model_id = (n.get("model") or "").split(":", 1)[-1]   # state gives selectedModel as provider:modelId
+    model = NB_MODELS.get(model_id)
+    aspect = (n.get("parameters") or {}).get("aspect_ratio") if isinstance(n.get("parameters"), dict) else None
+    if not model or not aspect or aspect == "auto" or aspect not in ASPECTS[model]:
+        return []
+    pw, ph = ASPECTS[model][aspect]
+    want = pw / ph
+    out = []
+    for c in crops_into(s, nodes, n["id"]):
+        crop = c.get("crop") or {}
+        mode, cmodel, b = crop.get("mode") or "free", crop.get("model") or "nb21", crop.get("box")
+        ratio = (b["x1"] - b["x0"]) / (b["y1"] - b["y0"]) if b and b["y1"] != b["y0"] else None
+        if mode in ("free", "snap"):
+            bad = ratio is not None and abs(ratio / want - 1) > SHAPE_TOL
+        else:
+            bad = cmodel != model or mode != aspect
+        if bad:
+            out.append((c["id"], "crop shape does not match the model it feeds: %s (%s %s, box %s) -> %s (%s %s, returns %s)" % (
+                c["id"], cmodel, mode, "%.4f" % ratio if ratio else "none", n["id"], model_id, aspect, "%.4f" % want)))
+    return out
 
 
 def report(r, out=sys.stdout):

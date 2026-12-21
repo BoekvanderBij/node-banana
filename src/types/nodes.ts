@@ -694,6 +694,7 @@ export interface CropBoxNodeData extends BaseNodeData {
   sourceHeight: number | null;
   box: { x0: number; y0: number; x1: number; y1: number } | null;
   mode: "free" | "snap" | "1:1" | "16:9" | "21:9";
+  model?: "nb21" | "nb3";    // whose pixel shapes the box uses (cropBox.ts); missing = "nb21"
   aspect: string | null;     // the Nano Banana aspect the box was fitted to
   cut: boolean;              // the image was too small for the shape
   outputImage: string | null; // the crop

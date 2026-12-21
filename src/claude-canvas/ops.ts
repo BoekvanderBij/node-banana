@@ -72,6 +72,9 @@ function describe(n: WorkflowNode) {
   for (const key of ["prompt", "inputPrompt", "filename", "status", "error", "parameters", "script", "params"]) {
     if (d[key] !== undefined && d[key] !== null && d[key] !== "") out[key] = short(d[key]);
   }
+  if (n.type === "cropBox") { // fork-only: lint.py checks the crop's shape against the model it feeds (21 Dec 2026)
+    out.crop = { mode: d.mode ?? "free", model: d.model ?? "nb21", box: d.box ?? null };
+  }
   if (n.type === "note") { // fork-only: notes are read in full
     out.text = d.text ?? "";
     out.color = d.color;

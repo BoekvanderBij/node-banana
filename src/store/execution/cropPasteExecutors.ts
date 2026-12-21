@@ -16,11 +16,11 @@ export async function executeCropBox(ctx: NodeExecutionContext): Promise<void> {
     if (!src) throw new Error("Connect an image to crop.");
     const img = await loadImg(src);
     const W = img.naturalWidth, H = img.naturalHeight;
-    const r = resolveBox(d.box, d.sourceWidth, d.sourceHeight, d.mode ?? "free", W, H);
-    const a = aspectForMode(d.mode ?? "free", r.box);
+    const r = resolveBox(d.box, d.sourceWidth, d.sourceHeight, d.mode ?? "free", W, H, d.model);
+    const a = aspectForMode(d.mode ?? "free", r.box, d.model);
     updateNodeData(node.id, {
       sourceImage: src, sourceWidth: W, sourceHeight: H, box: r.box, cut: r.cut,
-      outputImage: cropToDataUrl(img, r.box), boxText: boxText(r.box, W, H, a), aspect: a?.name ?? null,
+      outputImage: cropToDataUrl(img, r.box), boxText: boxText(r.box, W, H, a, d.model), aspect: a?.name ?? null,
       status: "complete", error: null,
     });
   } catch (err) {

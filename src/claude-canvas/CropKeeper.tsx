@@ -8,7 +8,8 @@
  * change, and every visible Crop node calls it too, so a page with half-reloaded code still crops.
  *
  * The box belongs to the node (resolveBox): reconnecting or reloading keeps it; a new image of
- * another size scales it along.
+ * another size scales it along. The crop's model (missing = Nano Banana 2.1) is part of what a
+ * crop is made for, so switching it re-crops; it never refits a box the user set.
  */
 import { useEffect } from "react";
 import { useWorkflowStore, isFullRunActive } from "@/store/workflowStore";
@@ -70,7 +71,7 @@ export async function syncCrops(): Promise<void> {
       if (node.type !== "cropBox") continue;
       const d = node.data as CropBoxNodeData;
       const src = st.getConnectedInputs(node.id).images[0] ?? null;
-      const sig = `${srcSig(src)}|${JSON.stringify(d.box)}|${d.mode}`;
+      const sig = `${srcSig(src)}|${JSON.stringify(d.box)}|${d.mode}|${d.model ?? "nb21"}`;
       if (src && trustsSavedOutput(node.id, d.outputImage)) {
         done.set(node.id, sig);
         if (d.sourceImage !== src) showSource(node.id, src);
@@ -90,15 +91,15 @@ export async function syncCrops(): Promise<void> {
       const img = await cached(src);
       const W = img.naturalWidth, H = img.naturalHeight;
       const mode = d.mode ?? "free";
-      const r = resolveBox(d.box, d.sourceWidth, d.sourceHeight, mode, W, H);
-      const a = aspectForMode(mode, r.box);
+      const r = resolveBox(d.box, d.sourceWidth, d.sourceHeight, mode, W, H, d.model);
+      const a = aspectForMode(mode, r.box, d.model);
       useWorkflowStore.getState().updateNodeData(node.id, {
         sourceImage: src, sourceWidth: W, sourceHeight: H,
         ...(r.changed ? { box: r.box, cut: r.cut } : {}),
-        outputImage: cropToDataUrl(img, r.box), boxText: boxText(r.box, W, H, a), aspect: a?.name ?? null,
+        outputImage: cropToDataUrl(img, r.box), boxText: boxText(r.box, W, H, a, d.model), aspect: a?.name ?? null,
         status: "complete", error: null,
       });
-      done.set(node.id, `${srcSig(src)}|${JSON.stringify(r.box)}|${mode}`);
+      done.set(node.id, `${srcSig(src)}|${JSON.stringify(r.box)}|${mode}|${d.model ?? "nb21"}`);
     }
   } catch (e) {
     console.warn("CropKeeper:", e);

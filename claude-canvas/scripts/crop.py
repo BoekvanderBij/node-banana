@@ -1,4 +1,4 @@
-# nb-script: {"title": "Crop", "description": "Cuts a box out of image 1 for a local edit. Coordinates 0-1000 from the top left; use the same box AND ratio in Paste back. Ratio: makes the box exactly the shape of the model's output pixels (no stretch when it comes back).", "params": [{"name": "x", "default": "250"}, {"name": "y", "default": "250"}, {"name": "w", "default": "500"}, {"name": "h", "default": "500"}, {"name": "ratio", "default": "free", "options": ["free", "1:1", "nb-16:9", "nb-21:9"]}]}
+# nb-script: {"title": "Crop", "description": "Cuts a box out of image 1 for a local edit. Coordinates 0-1000 from the top left; use the same box AND ratio in Paste back. Ratio: makes the box exactly the shape of the model's output pixels (no stretch when it comes back).", "params": [{"name": "x", "default": "250"}, {"name": "y", "default": "250"}, {"name": "w", "default": "500"}, {"name": "h", "default": "500"}, {"name": "ratio", "default": "free", "options": ["free", "1:1", "nb-16:9", "nb-21:9", "nb3-1:1", "nb3-16:9", "nb3-21:9", "nb3-9:16", "nb3-4:3", "nb3-3:4", "nb3-3:2", "nb3-2:3"]}]}
 import json, os, sys
 from PIL import Image
 
