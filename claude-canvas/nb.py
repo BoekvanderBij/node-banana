@@ -21,6 +21,11 @@ Several tabs can be open, each on its own project. Name yours on every command w
   python nb.py save                           save the project file now; fails loudly when the save fails
   python nb.py verify                         save, then check the file on disk matches the canvas (before any reload)
 
+A batch that runs paid nodes (run --yes, ops with "confirmed": true, extras.py run) refuses past the
+job's budget and writes each paid node to the job's cost ledger (second-brain/meta/ledger.py). The job
+is --job <folder with job.json>, else STUDIO_JOB, else the job.json above the tab's project folder;
+with none, the run goes to the unassigned ledger.
+
 Every answer ends with a save_status result. When the last save failed it is ok:false, nb.py
 prints NOT SAVED on stderr and exits with code 3: stop and fix the save before anything else.
 """
@@ -41,6 +46,7 @@ import urllib.request
 BASE = os.environ.get("NB_URL", "http://localhost:3000")
 PROJECT = os.environ.get("NB_PROJECT") or None  # the tab to talk to; --project overrides
 NOT_SAVED = None  # set when the tab reports that its last save failed
+JOB = os.environ.get("STUDIO_JOB") or None  # the job folder for the cost ledger; --job overrides
 
 
 def call(method, path, body=None, timeout=130):
@@ -58,7 +64,57 @@ def call(method, path, body=None, timeout=130):
         return {"ok": False, "error": f"Node Banana is not reachable at {BASE} ({e.reason}). Start it from the shortcut."}
 
 
+def _refuse(msg):
+    print(json.dumps({"ok": False, "error": msg}, indent=2, ensure_ascii=False))
+    sys.exit(1)
+
+
+def _ledger():
+    """The cost ledger (second-brain/meta/ledger.py). Without it a paid run is refused."""
+    import importlib.util
+    for d in (os.environ.get("STUDIO_META"), os.path.expanduser("~/Files/second-brain/meta"), "D:/Files/second-brain/meta"):
+        f = d and os.path.join(d, "ledger.py")
+        if f and os.path.isfile(f):
+            spec = importlib.util.spec_from_file_location("studio_ledger", f)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    _refuse("Paid run refused: the cost ledger second-brain/meta/ledger.py was not found (set STUDIO_META to its folder).")
+
+
+def ledger_gate(batch):
+    """Before a batch that runs nodes with confirmed:true: price each node that has a model and test the
+    job's budget. Returns (ledger, job, runs), or None when the batch starts no paid node."""
+    want = [i for o in batch if isinstance(o, dict) and o.get("op") == "run" and o.get("confirmed") is True
+            for i in (o.get("ids") or [])]
+    if not want:
+        return None
+    st = one("state")
+    nodes = {n["id"]: n for n in (st.get("nodes") or [])} if isinstance(st, dict) else {}
+    tabs = call("GET", "/api/claude-canvas/ops").get("tabs") or []
+    tab = next((t for t in tabs if PROJECT in (t.get("project"), t.get("path"))), tabs[0] if len(tabs) == 1 else {})
+    runs = []
+    for i in want:
+        n = nodes.get(i)
+        if n is None:  # a $ref or an unknown id: no model to price
+            runs.append({"task": "nodebanana:%s:%s" % (tab.get("project"), i), "model": None})
+            continue
+        if not n.get("model"):
+            continue  # free nodes (compare, crop, script) have no model
+        p = n.get("parameters") or {}
+        runs.append({"task": "nodebanana:%s:%s" % (tab.get("project"), i), "model": n["model"],
+                     "resolution": p.get("resolution") or p.get("size") or p.get("mode"),
+                     "seconds": p.get("duration"), "audio": bool(p.get("sound") or p.get("generate_audio"))})
+    if not runs:
+        return None
+    L = _ledger()
+    job = L.find_job(JOB, [tab.get("path")])
+    L.gate(job, runs, _refuse)
+    return L, job, runs
+
+
 def ops(batch, timeout_ms=30000):
+    paid = ledger_gate(batch)
     out = call("POST", "/api/claude-canvas/ops", {"ops": batch, "timeoutMs": timeout_ms, "project": PROJECT},
                timeout=timeout_ms / 1000 + 10)
     if out.get("warning"):
@@ -68,6 +124,11 @@ def ops(batch, timeout_ms=30000):
         if r.get("op") == "save_status" and not r.get("ok"):
             NOT_SAVED = r.get("error")
             print("NOT SAVED: " + str(NOT_SAVED), file=sys.stderr)
+    if paid and any(r.get("op") == "run" and r.get("ok") for r in out.get("results") or []):
+        L, job, runs = paid
+        script = os.path.basename(sys.argv[0]) + next((" " + x for x in sys.argv[1:] if x in ("run", "ops")), "")
+        for r in runs:
+            L.record(job, r, script)
     return out
 
 
@@ -161,12 +222,14 @@ class _Sub(argparse.ArgumentParser):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.add_argument("--project", default=argparse.SUPPRESS, help="project name or path of the tab to use")
+        self.add_argument("--job", default=argparse.SUPPRESS, help="job folder (holds job.json) for the cost ledger")
 
 
 def main():
-    global PROJECT
+    global PROJECT, JOB
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--project", default=argparse.SUPPRESS, help="project name or path of the tab to use (env NB_PROJECT)")
+    p.add_argument("--job", default=argparse.SUPPRESS, help="job folder (holds job.json) for the cost ledger (env STUDIO_JOB)")
     sub = p.add_subparsers(dest="cmd", required=True, parser_class=_Sub)
     sub.add_parser("status")
     sub.add_parser("state")
@@ -185,6 +248,7 @@ def main():
     sub.add_parser("verify")
     a = p.parse_args()
     PROJECT = getattr(a, "project", None) or PROJECT
+    JOB = getattr(a, "job", None) or JOB
 
     if a.cmd == "status":
         out = call("GET", "/api/claude-canvas/ops" + ("?project=" + urllib.parse.quote(PROJECT) if PROJECT else ""))
