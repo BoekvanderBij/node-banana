@@ -110,6 +110,7 @@ export const OPS: Record<string, OpFn> = {
     return {
       project: s.workflowName,
       path: s.saveDirectoryPath,
+      edgeStyle: s.edgeStyle,
       running: s.isRunning,
       runningNodes: s.currentNodeIds,
       nodes: s.nodes.map(describe),
@@ -304,6 +305,12 @@ export const OPS: Record<string, OpFn> = {
     if (a.color) store().updateGroup(groupId, { color: String(a.color) as NodeGroup["color"] }); // fork-only
     if (a.collapsed) store().setGroupCollapsed(groupId, true); // fork-only (fold groups)
     return { group: groupId, ...(a.color ? { color: a.color } : {}) };
+  },
+
+  /** {style="angular"} — the project's wires: elbow lines (angular) or curved (fork-only, 21 Dec 2026) */
+  edge_style: (a) => {
+    store().setEdgeStyle(a.style === "curved" ? "curved" : "angular");
+    return { edgeStyle: store().edgeStyle };
   },
 
   /** {ids?, padding=40} — fits each group's frame to its own nodes; a group with no nodes is removed (fork-only, 16 Dec 2026) */

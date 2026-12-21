@@ -685,7 +685,7 @@ function revokeNodeBlobUrls(nodes: WorkflowNode[]): void {
 const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
   nodes: [],
   edges: [],
-  edgeStyle: "curved" as EdgeStyle,
+  edgeStyle: "angular" as EdgeStyle, // fork-only: elbow wires by default (Boek, 21 Dec 2026)
   clipboard: null,
   groups: {},
   openModalCount: 0,

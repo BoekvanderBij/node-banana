@@ -6,15 +6,15 @@ Reads `state` and reports what makes a flow hard to read, so the layout is check
 instead of by eye. Rules (Boek, 15 Dec 2026):
   1. Every node title starts with the lane code: one capital letter + two digits ("M07 · ...").
   2. Numbers follow the data: every wire runs from a lower number to a higher one, no duplicates.
-  3. Wires run left to right: a node sits right of everything that feeds it.
+  3. Wires run left to right within a row; a wire down into a lower row may run left.
   4. Nothing overlaps.
   5. Every node of the lane is in one group, and that group holds nothing else.
   6. An image that feeds more than one input goes through a router; one that feeds one input wires straight in
      (README, "Routers").
-  7. No wire runs behind another node, also not along the main row (wires are drawn as the canvas curves them):
-     move the node down out of the wire's way.
+  7. Wires are elbow lines (the project's edgeStyle is angular, op edge_style), and no wire runs behind another
+     node, except a node of the wire's own row: both ends overlap in height (Boek, 21 Dec 2026).
   10. Nodes in one row share one top edge: tops closer than 250 px must match within 2 px (routers among
-      routers: a router sits at its wire's height).
+      routers: a router sits at its wire's height; routers stacked in one column are exempt).
   8. 200 px of clear canvas around the lane: no node of another lane or group inside it.
   11. Every image node is the standard width (state gives it as "std", 640): all images are the same width and
       only the height changes (Boek, 20 Dec 2026; src/claude-canvas/imageWidth.ts).
@@ -64,16 +64,19 @@ def state(project):
     return json.loads(out.stdout)
 
 
-def curve(A, B, steps=60):
-    """The wire from A's output to B's input, as React Flow's default bezier (horizontal handles)."""
+def curve(A, B, steps=20):
+    """The wire from A's output to B's input as an elbow line (React Flow's smooth step), sampled along each leg."""
     sx, sy = A["x"] + A["w"], A["y"] + A["h"] / 2
     tx, ty = B["x"], B["y"] + B["h"] / 2
-    c = max(abs(tx - sx) * 0.5, 50)
+    if tx >= sx + 40:
+        mx = (sx + tx) / 2
+        corners = [(sx, sy), (mx, sy), (mx, ty), (tx, ty)]
+    else:
+        my = (sy + ty) / 2
+        corners = [(sx, sy), (sx + 20, sy), (sx + 20, my), (tx - 20, my), (tx - 20, ty), (tx, ty)]
     pts = []
-    for i in range(steps + 1):
-        t = i / steps; u = 1 - t
-        pts.append((u**3 * sx + 3 * u * u * t * (sx + c) + 3 * u * t * t * (tx - c) + t**3 * tx,
-                    u**3 * sy + 3 * u * u * t * sy + 3 * u * t * t * ty + t**3 * ty))
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:]):
+        pts += [(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps) for i in range(steps + 1)]
     return pts
 
 
@@ -118,6 +121,8 @@ def check(s, key):
     ids = {n["id"] for n in lane}
     est = any(n.get("est") for n in lane)
     problems, skips = [], []
+    if s.get("edgeStyle") == "curved":
+        problems.append('wires are curved: send {"op": "edge_style", "style": "angular"}')
     num = {}
     for n in lane:
         m = CODE.match(n.get("title") or "")
@@ -146,9 +151,10 @@ def check(s, key):
         if f in num and t in num and num[f] >= num[t]:
             problems.append("number goes down along a wire: %s -> %s" % (name(f), name(t)))
         A, B = nodes[f], nodes[t]
-        if A["x"] + A["w"] > B["x"] + 5:
+        if A["x"] + A["w"] > B["x"] + 5 and A["y"] + A["h"] > B["y"]:
             problems.append("wire runs right to left: %s -> %s" % (name(f), name(t)))
-        for C in lane:
+        same_row = A["y"] < B["y"] + B["h"] and B["y"] < A["y"] + A["h"]  # may run behind its row's nodes (rule 7)
+        for C in ([] if same_row else lane):
             if C["id"] in (f, t):
                 continue
             if any(C["x"] + 10 < px < C["x"] + C["w"] - 10 and C["y"] + 10 < py < C["y"] + C["h"] - 10 for px, py in curve(A, B)):
@@ -177,6 +183,8 @@ def check(s, key):
         for B in tops[i + 1:]:
             if (A["type"] == "router") != (B["type"] == "router"):
                 continue  # a router sits at its wire's height, not on the row's top edge
+            if A["type"] == B["type"] == "router" and abs(A["x"] - B["x"]) <= ALIGN_TOL:
+                continue  # routers stacked in one column, one every 120
             dy = B["y"] - A["y"]
             if dy > ALIGN_NEAR:
                 break

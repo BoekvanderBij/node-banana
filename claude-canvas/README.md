@@ -73,6 +73,7 @@ batch use `"$name"`.
 | `select` | `ids` | selects exactly these |
 | `fit` | `ids?` | zooms Boek's view |
 | `layout` | `nodes: [{id, x, y, w?, h?}]` | places and sizes many nodes in one step |
+| `edge_style` | `style='angular'` | the project's wires: elbow lines (`angular`, the default for new projects since 21 Dec 2026) or `curved`; `state` gives `edgeStyle` |
 | `normalize` | `ids?` | heights of image, generate and compare nodes from their own image (or the aspect setting of an empty generate node); prompts 640 x 300. Any width other than 640 is refused (see "One width for image nodes") |
 | `run` | `ids, confirmed?` | starts them side by side; paid node types need `confirmed: true` |
 | `stop` | – | stops the current run |
@@ -283,8 +284,8 @@ Runs by itself after every `nb.py ops` batch that adds, wires, moves, groups, re
 canvas as the minimap does, with group names and the wires that cross groups in red.
 
 `python3 claude-canvas/lint.py --project <p> <lane letter or group id> [--map out.png] [--overview out.png]` reads `state` and lists what makes
-a lane hard to read: titles without a lane code (`A01`), numbers going down along a wire, wires right to left or behind
-another node (drawn as React Flow's bezier; also along the main row: move the node down out of the wire's way), nodes in
+a lane hard to read: titles without a lane code (`A01`), numbers going down along a wire, wires right to left within a row (a wire down into a lower row may run left), curved wires (`edgeStyle`), wires
+behind a node of another row (drawn as elbow lines; a wire may run behind the nodes of its own row), routers stacked in one column exempt from the row's top edge, nodes in
 one row whose top edges differ (routers align among routers), overlaps, a lane spread over groups, an image feeding several inputs without a router,
 other nodes within 200 px, and a Crop whose shape is not what the Nano Banana node it feeds returns (rule 12, 21 Dec
 2026: the crop's image output into the node's `image` input, directly or through routers; the node's model from
