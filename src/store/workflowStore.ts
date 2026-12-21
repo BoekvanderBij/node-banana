@@ -2870,7 +2870,8 @@ const workflowStoreImpl: StateCreator<WorkflowStore> = (set, get) => ({
       lastSaveError: null,
       // fork-only: a project this browser has not saved before (made on disk, opened by path)
       // has no saved config; without this the history arrows could not load anything.
-      generationsPath: savedConfig?.generationsPath || (directoryPath ? `${directoryPath}${directoryPath.includes("\\") ? "\\" : "/"}generations` : null),
+      // fork-only (21 Dec 2026): a project moved to another folder keeps no stale generations path.
+      generationsPath: (savedConfig?.directoryPath === directoryPath ? savedConfig?.generationsPath : null) || (directoryPath ? `${directoryPath}${directoryPath.includes("\\") ? "\\" : "/"}generations` : null),
       lastSavedAt: savedConfig?.lastSavedAt || null,
       hasUnsavedChanges: false,
       // Restore cost data

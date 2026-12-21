@@ -111,6 +111,7 @@ export const OPS: Record<string, OpFn> = {
       project: s.workflowName,
       path: s.saveDirectoryPath,
       edgeStyle: s.edgeStyle,
+      generationsPath: s.generationsPath, // fork-only (21 Dec 2026): where this project's runs are saved
       running: s.isRunning,
       runningNodes: s.currentNodeIds,
       nodes: s.nodes.map(describe),
