@@ -270,7 +270,7 @@ export const OPS: Record<string, OpFn> = {
     const sizes = new Map<string, { width: number; height: number }>();
     for (const n of store().nodes) {
       if (ids && !ids.has(n.id)) continue;
-      if (n.type === "prompt") { sizes.set(n.id, { width: 640, height: 300 }); continue; }
+      if (n.type === "prompt") { sizes.set(n.id, { width: 480, height: 300 }); continue; } // compact layout, 21 Dec 2026
       if (!((n.type as string) in CHROME)) continue; // the other image node types: ImageFit sizes them
       const d = n.data as Record<string, unknown>;
       const media = (d.image ?? d.outputImage ?? d.imageA ?? d.imageB) as string | null | undefined;
