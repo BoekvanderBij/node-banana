@@ -19,6 +19,7 @@ import { applyMode, aspectForMode, clampBox, CROP_MODEL_NAME, CROP_MODELS, CROP_
 import { loadImg } from "@/claude-canvas/cropDom";
 import { syncCrops } from "@/claude-canvas/CropKeeper";
 import { getSourceOutput } from "@/store/utils/connectedInputs";
+import { OVERLAY_HOST } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
@@ -211,7 +212,7 @@ export function CropBoxNode({ id, data, selected }: NodeProps<CropBoxNodeType>) 
           {size && data.sourceImage ? (
             <div
               data-crop-area
-              className="nodrag nopan relative select-none"
+              className={`nodrag nopan relative select-none ${OVERLAY_HOST}`} /* fork-only: size pill on hover */
               style={{ width: disp.w, height: disp.h, touchAction: "none", cursor: "crosshair" }}
               onPointerDown={onDown}
               onPointerMove={onMove}

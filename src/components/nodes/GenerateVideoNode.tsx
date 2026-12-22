@@ -24,6 +24,7 @@ import { useLoadGenerationById } from "@/hooks/useLoadGenerationById";
 import { useGenerationCarousel } from "@/hooks/useGenerationCarousel";
 import { useErrorToast } from "@/hooks/useErrorToast";
 import { useAutoResizeOnMedia } from "@/hooks/useAutoResizeOnMedia";
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER, OVERLAY_PILL } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 
 // Video generation capabilities
 const VIDEO_CAPABILITIES: ModelCapability[] = ["text-to-video", "image-to-video", "audio-to-video"];
@@ -606,7 +607,7 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
       {/* Output label */}
       <HandleLabel label="Video" side="source" color="var(--handle-color-video)" visible={showLabels} />
 
-      <div className="relative w-full h-full min-h-0 overflow-hidden rounded-lg">
+      <div className={`relative w-full h-full min-h-0 overflow-hidden rounded-lg ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
         {/* Preview area */}
         {nodeData.outputVideo ? (
           <>
@@ -692,11 +693,11 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
                 </svg>
               </div>
             )}
-            {/* Download + Clear buttons */}
-            <div className="absolute top-1 right-1 flex items-center gap-0.5">
+            {/* Download + Clear buttons (fork-only: on hover) */}
+            <div className={`absolute top-1 right-1 flex items-center gap-0.5 ${OVERLAY_HOVER}`}>
               <button
                 onClick={() => downloadMedia(nodeData.outputVideo!, "video").catch(() => {})}
-                className="w-5 h-5 bg-neutral-900/80 hover:bg-neutral-700 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+                className={`${OVERLAY_BUTTON} hover:bg-neutral-700`}
                 title="Download video"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -705,7 +706,7 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
               </button>
               <button
                 onClick={handleClearVideo}
-                className="w-5 h-5 bg-neutral-900/80 hover:bg-red-600/80 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+                className={`${OVERLAY_BUTTON} hover:bg-red-600/80`}
                 title="Clear video"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -714,9 +715,9 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
               </button>
             </div>
 
-            {/* Carousel controls - overlaid on video bottom */}
+            {/* Carousel controls (fork-only, 22 Dec 2026: a small pill, bottom right, on hover) */}
             {hasCarouselVideos && (
-              <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-2 py-1.5 bg-neutral-900/80">
+              <div className={`absolute bottom-1 right-1 z-10 ${OVERLAY_PILL} gap-0.5 px-0.5 ${OVERLAY_HOVER}`}>
                 <button
                   onClick={handleCarouselPrevious}
                   disabled={isLoadingCarouselVideo}
@@ -727,7 +728,7 @@ export function GenerateVideoNode({ id, data, selected }: NodeProps<GenerateVide
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
-                <span className="text-[10px] text-white/70 min-w-[32px] text-center">
+                <span className="text-neutral-200 min-w-[28px] text-center">
                   {(nodeData.selectedVideoHistoryIndex || 0) + 1} / {(nodeData.videoHistory || []).length}
                 </span>
                 <button

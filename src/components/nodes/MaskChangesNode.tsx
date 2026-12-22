@@ -15,6 +15,7 @@ import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { compositeMask, featherMask, loadImage } from "@/claude-canvas/maskComposite";
 import type { MaskChangesNodeData } from "@/types";
+import { OVERLAY_HOST } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
@@ -325,7 +326,7 @@ export function MaskChangesNode({ id, data, selected }: NodeProps<MaskChangesNod
           </label>
         </div>
 
-        <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
+        <div className={`relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
           <ImageSizeBadge src={data.outputImage} />
           <canvas
             ref={viewRef}

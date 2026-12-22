@@ -8,6 +8,7 @@ import { VideoFrameGrabNodeData } from "@/types";
 import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 
 type VideoFrameGrabNodeType = Node<VideoFrameGrabNodeData, "videoFrameGrab">;
 
@@ -74,7 +75,7 @@ export function VideoFrameGrabNode({ id, data, selected }: NodeProps<VideoFrameG
 
       <div className="flex-1 flex flex-col min-h-0 gap-2">
         {/* Image preview area */}
-        <div className="flex-1 min-h-0 relative">
+        <div className={`flex-1 min-h-0 relative ${OVERLAY_HOST}`}>
           {nodeData.outputImage ? (
             <>
               <img
@@ -85,7 +86,7 @@ export function VideoFrameGrabNode({ id, data, selected }: NodeProps<VideoFrameG
               {/* Clear output button */}
               <button
                 onClick={() => updateNodeData(id, { outputImage: null, status: "idle" })}
-                className="absolute top-1 right-1 w-5 h-5 bg-neutral-900/80 hover:bg-red-600/80 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+                className={`absolute top-1 right-1 ${OVERLAY_BUTTON} hover:bg-red-600/80 ${OVERLAY_HOVER}`} /* fork-only, 22 Dec 2026: on hover */
                 title="Clear extracted frame"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

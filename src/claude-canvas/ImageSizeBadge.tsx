@@ -8,6 +8,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { isMediaLink } from "@/utils/mediaLink"; // fork-only (media links)
+import { OVERLAY_HOVER, OVERLAY_PILL } from "./imageOverlay"; // fork-only, 22 Dec 2026: hover-only, one look
 
 const cache = new Map<string, string | null>();
 
@@ -122,14 +123,14 @@ export function useImageSize(src: string | null | undefined): string | null {
   return text;
 }
 
-/** Put inside a `relative` box; shows "W × H" in its top-left corner. */
+/** Put inside a `relative` box with OVERLAY_HOST; shows "W × H" in its top-left corner while the pointer is over the box. */
 export function ImageSizeBadge({ src, text, className = "" }: { src?: string | null; text?: string | null; className?: string }) {
   const measured = useImageSize(text ? null : src);
   const t = text ?? measured;
   if (!t) return null;
   return (
     <span
-      className={`absolute top-1 left-1 z-10 pointer-events-none select-none rounded bg-black/65 px-1.5 py-0.5 font-mono text-[10px] leading-none text-neutral-200 ${className}`}
+      className={`absolute top-1 left-1 z-10 pointer-events-none select-none text-neutral-200 ${OVERLAY_PILL} ${OVERLAY_HOVER} ${className}`}
     >
       {t}
     </span>

@@ -15,6 +15,7 @@ import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge";
 import { displaySrc } from "@/utils/mediaLink";
 import { useDisplayWidth } from "@/hooks/useDisplaySrc";
+import { OVERLAY_HOST } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import {
   syncPhotoCraftLink, dataFromAnswer, answerChanges, type PhotoCraftLinkNodeData,
 } from "@/claude-canvas/photocraftLink/photocraftLinkNode";
@@ -152,7 +153,7 @@ export function PhotoCraftLinkNode({ id, data, selected }: NodeProps<PhotoCraftL
           </button>
         </div>
 
-        <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
+        <div className={`relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
           <ImageSizeBadge src={data.outputImage} />
           {data.outputImage ? (
             // eslint-disable-next-line @next/next/no-img-element

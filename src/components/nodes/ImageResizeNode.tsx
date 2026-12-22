@@ -8,6 +8,7 @@ import type { ImageResizeNodeData, ImageResizeFit, ImageResizeFormat, ImageResiz
 import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { OVERLAY_HOST } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type ImageResizeNodeType = Node<ImageResizeNodeData, "imageResize">;
@@ -82,7 +83,7 @@ export function ImageResizeNode({ id, data, selected }: NodeProps<ImageResizeNod
 
       <div className="flex-1 flex flex-col min-h-0 gap-2">
         {/* Preview */}
-        <div className="relative flex-1 min-h-0 bg-neutral-900/40 rounded">
+        <div className={`relative flex-1 min-h-0 bg-neutral-900/40 rounded ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
           {nodeData.outputImage || nodeData.sourceImage ? (
             <img
               src={adaptiveOutput ?? nodeData.sourceImage ?? undefined}

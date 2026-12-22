@@ -12,6 +12,7 @@ import { HandleLabel } from "./HandleLabel";
 import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import type { ScriptNodeData } from "@/types";
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
@@ -88,7 +89,7 @@ export function ScriptNode({ id, data, selected }: NodeProps<ScriptNodeType>) {
             )}
           </label>
         ))}
-        <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
+        <div className={`relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
           {data.outputImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={displaySrc(data.outputImage, viewW)} alt="Script output" className="w-full h-full object-contain" />
@@ -96,7 +97,7 @@ export function ScriptNode({ id, data, selected }: NodeProps<ScriptNodeType>) {
           {data.outputImage && (
             // fork-only: download the full-resolution file (outputImage, not the display preview)
             <button
-              className="nodrag absolute top-1 right-1 z-10 w-5 h-5 bg-neutral-900/80 hover:bg-neutral-700 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+              className={`nodrag absolute top-1 right-1 z-10 ${OVERLAY_BUTTON} hover:bg-neutral-700 ${OVERLAY_HOVER}`}
               title="Download image"
               onClick={() =>
                 downloadMedia(

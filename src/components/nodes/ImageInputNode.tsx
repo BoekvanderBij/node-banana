@@ -10,6 +10,7 @@ import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { downloadMedia } from "@/utils/downloadMedia";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type ImageInputNodeType = Node<ImageInputNodeData, "imageInput">;
@@ -105,7 +106,7 @@ export function ImageInputNode({ id, data, selected }: NodeProps<ImageInputNodeT
       />
 
       {nodeData.image ? (
-        <div className="relative group w-full h-full overflow-clip rounded-lg">
+        <div className={`relative group w-full h-full overflow-clip rounded-lg ${OVERLAY_HOST}`}>
           <img
             src={adaptiveImage ?? undefined}
             alt={nodeData.filename || "Uploaded image"}
@@ -117,24 +118,27 @@ export function ImageInputNode({ id, data, selected }: NodeProps<ImageInputNodeT
               Optional
             </span>
           )}
+          {/* fork-only, 22 Dec 2026: the download/clear look of the generate node, on hover */}
+          <div className={`absolute top-1 right-1 flex items-center gap-0.5 ${OVERLAY_HOVER}`}>
           <button
             onClick={() => downloadMedia(nodeData.image!, "image")}
             aria-label="Download image"
-            className="absolute top-2 right-10 w-6 h-6 bg-black/60 hover:bg-black/80 text-white rounded text-xs opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all flex items-center justify-center"
+            className={`${OVERLAY_BUTTON} hover:bg-neutral-700`}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           </button>
           <button
             onClick={handleRemove}
             aria-label="Remove image"
-            className="absolute top-2 right-2 w-6 h-6 bg-black/60 hover:bg-red-600/80 text-white rounded text-xs opacity-0 group-hover:opacity-100 focus:opacity-100 focus:ring-1 focus:ring-red-400 transition-all flex items-center justify-center"
+            className={`${OVERLAY_BUTTON} hover:bg-red-600/80 focus:ring-1 focus:ring-red-400`}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
+          </div>
         </div>
       ) : (
         <div

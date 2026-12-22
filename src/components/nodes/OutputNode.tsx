@@ -12,6 +12,7 @@ import { useAdaptiveImageSrc } from "@/hooks/useAdaptiveImageSrc";
 import { downloadMedia, MediaType } from "@/utils/downloadMedia";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import { HandleLabel } from "./HandleLabel";
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 
 type OutputNodeType = Node<OutputNodeData, "output">;
@@ -122,7 +123,7 @@ export function OutputNode({ id, data, selected }: NodeProps<OutputNodeType>) {
         />
         <HandleLabel label="Audio" side="target" color="var(--handle-color-audio)" top="calc(65% - 18px)" visible={showLabels} />
 
-        <div className="relative w-full h-full overflow-hidden rounded-lg">
+        <div className={`relative w-full h-full overflow-hidden rounded-lg ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
         {contentSrc ? (
           <>
             {isAudio ? (
@@ -166,10 +167,10 @@ export function OutputNode({ id, data, selected }: NodeProps<OutputNodeType>) {
             )}
             <button
               onClick={handleDownload}
-              className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/80 text-white text-xs rounded transition-colors flex items-center gap-1"
+              className={`absolute top-1 right-1 ${OVERLAY_BUTTON} hover:bg-neutral-700 ${OVERLAY_HOVER}`} /* fork-only, 22 Dec 2026 */
               title="Download"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
             </button>

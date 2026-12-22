@@ -26,6 +26,7 @@ import { useErrorToast } from "@/hooks/useErrorToast";
 import { useAutoResizeOnMedia } from "@/hooks/useAutoResizeOnMedia";
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 import { GeneratedAtBadge } from "@/claude-canvas/GeneratedAtBadge"; // fork-only
+import { OVERLAY_BUTTON, OVERLAY_HOST, OVERLAY_HOVER, OVERLAY_PILL } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 
 /** Reorder items so they read column-first in a row-based CSS grid.
  *  e.g. [1,2,3,4,5,6,7,8] with 2 cols → [1,5,2,6,3,7,4,8] */
@@ -600,7 +601,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
       <HandleLabel label="Image" side="source" color="var(--handle-color-image)" visible={showLabels} />
 
       <div
-        className="relative w-full h-full min-h-0 overflow-hidden rounded-lg"
+        className={`relative w-full h-full min-h-0 overflow-hidden rounded-lg ${OVERLAY_HOST}`} /* fork-only: overlays on hover */
         data-tutorial="generate-output-area"
       >
         {/* Preview area */}
@@ -612,8 +613,6 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
               className="w-full h-full object-contain" /* fork-only: show the whole image, not a square crop */
             />
             {!nodeData.__usedFallback && <ImageSizeBadge src={nodeData.outputImage} />}
-            {/* fork-only: when this picture was made, and whether it is the newest */}
-            <GeneratedAtBadge history={nodeData.imageHistory} index={nodeData.selectedHistoryIndex} raised={hasCarouselImages} />
             {nodeData.__usedFallback && (
               <div
                 className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-900/70 text-emerald-300 text-[9px] font-medium pointer-events-auto z-10"
@@ -686,11 +685,11 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
                 </svg>
               </div>
             )}
-            {/* Download + Clear buttons */}
-            <div className="absolute top-1 right-1 flex items-center gap-0.5">
+            {/* Download + Clear buttons (fork-only: on hover) */}
+            <div className={`absolute top-1 right-1 flex items-center gap-0.5 ${OVERLAY_HOVER}`}>
               <button
                 onClick={() => downloadMedia(nodeData.outputImage!, "image").catch(() => {})}
-                className="w-5 h-5 bg-neutral-900/80 hover:bg-neutral-700 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+                className={`${OVERLAY_BUTTON} hover:bg-neutral-700`}
                 title="Download image"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -699,7 +698,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
               </button>
               <button
                 onClick={handleClearImage}
-                className="w-5 h-5 bg-neutral-900/80 hover:bg-red-600/80 rounded flex items-center justify-center text-neutral-400 hover:text-white transition-colors"
+                className={`${OVERLAY_BUTTON} hover:bg-red-600/80`}
                 title="Clear image"
               >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -708,9 +707,11 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
               </button>
             </div>
 
-            {/* Carousel controls - overlaid on image bottom */}
+            {/* fork-only, 22 Dec 2026: one bottom row on hover: when this picture was made (left), previous/next pill (right) */}
+            <div className={`absolute bottom-1 left-1 right-1 z-10 flex items-end gap-1 pointer-events-none ${OVERLAY_HOVER}`}>
+            <GeneratedAtBadge history={nodeData.imageHistory} index={nodeData.selectedHistoryIndex} />
             {hasCarouselImages && (
-              <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-2 py-1.5 bg-neutral-900/80">
+              <div className={`${OVERLAY_PILL} ml-auto gap-0.5 px-0.5 pointer-events-auto`}>
                 <button
                   onClick={handleCarouselPrevious}
                   disabled={isLoadingCarouselImage}
@@ -721,7 +722,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                   </svg>
                 </button>
-                <span className="text-[10px] text-white/70 min-w-[32px] text-center">
+                <span className="text-neutral-200 min-w-[28px] text-center">
                   {(nodeData.selectedHistoryIndex || 0) + 1} / {(nodeData.imageHistory || []).length}
                 </span>
                 <button
@@ -736,6 +737,7 @@ export function GenerateImageNode({ id, data, selected }: NodeProps<NanoBananaNo
                 </button>
               </div>
             )}
+            </div>
           </>
         ) : (
           <div className="w-full h-full min-h-[112px] bg-neutral-900/40 flex flex-col items-center justify-center">

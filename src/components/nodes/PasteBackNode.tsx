@@ -13,6 +13,7 @@ import { HandleLabel } from "./HandleLabel";
 import { useWorkflowStore, nodeBusy } from "@/store/workflowStore";
 import { useShowHandleLabels } from "@/hooks/useShowHandleLabels";
 import type { PasteBackNodeData } from "@/types";
+import { OVERLAY_HOST } from "@/claude-canvas/imageOverlay"; // fork-only, 22 Dec 2026
 import { ImageSizeBadge } from "@/claude-canvas/ImageSizeBadge"; // fork-only
 import { displaySrc } from "@/utils/mediaLink"; // fork-only (media links): previews for display
 import { useDisplayWidth } from "@/hooks/useDisplaySrc"; // fork-only (media links)
@@ -41,7 +42,7 @@ export function PasteBackNode({ id, data, selected }: NodeProps<PasteBackNodeTyp
       <HandleLabel label="Image" side="source" color="var(--handle-color-image)" top="calc(50% - 18px)" visible={showLabels} />
 
       <div className="flex flex-col gap-1.5 w-full h-full p-1.5">
-        <div className="relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center">
+        <div className={`relative flex-1 min-h-0 rounded bg-neutral-900/60 overflow-hidden flex items-center justify-center ${OVERLAY_HOST}`} /* fork-only: overlays on hover */>
           {data.outputImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={displaySrc(data.outputImage, viewW)} alt="Pasted back" className="w-full h-full object-contain" />
