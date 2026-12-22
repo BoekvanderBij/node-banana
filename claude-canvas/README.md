@@ -104,6 +104,7 @@ all connected images (in edge order) and the text input. It never calls a paid A
 | `mask_auto` | used by the **Mask to changes** node (below): solid regions of strong change (no hull) + the colour-matched edit |
 | `product_overlay` | packshot over a product swap to check shape and proportions: image 1 = final, 2 = original room, 3 = front packshot on a light studio background. Cuts both sofas out, fits the packshot (aspect kept) on the top outline and ends; output 1 = 50% see-through, 2 = outline. A guide, not a measurement: a higher room camera shows more seat, so the bottom can differ (9 Dec 2026) |
 | `overlay` | image 2 (a render with transparency, e.g. a 3D product pass) over image 1 (the room), scaled to image 1; same camera, so no alignment (15 Dec 2026) |
+| `align_to_crop` | warps a generation (image 1) onto the crop it was made from (image 2) with a smooth field fitted to their matching unchanged spots, so Mask to changes and Paste back meet without doubled frames or stepped edges; goes between the generate node and Mask to changes (22 Dec 2026) |
 | `mask_changes` | the Restage difference mask (PhotoCraft's "Mask to changes"): keeps image 1 wherever its edit (image 2) did not really change, colour-matched and feathered; output 2 = mask in red. Imports `edit_blend.py` from the PhotoCraft add-on's `lib/` (one copy of the platform method). `max_area` raises the 60% skip for big swaps |
 
 ### Writing a script
